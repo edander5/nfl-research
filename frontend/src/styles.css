@@ -292,3 +292,7 @@
 /* Secondary text on raised gray surfaces needs a brighter tone in dark mode. */
 :is(.context-card,.ranking-coverage,.research-context,.research-table caption,.research-table thead,.preview-log-table thead,.market-cell,.status-chip,.team-mark,.log-team-badge) { --muted-foreground:var(--raised-muted-foreground); }
 .category-nav a[aria-current=page] :is(small,.category-number) { opacity:1; }
+/* Descriptive score and ATS outcomes share semantic result colors. */
+.research-outcome-win,.research-outcome-cover { color:var(--positive); }
+.research-outcome-loss,.research-outcome-failure { color:var(--negative); }
+.research-outcome-tie { color:var(--neutral); }

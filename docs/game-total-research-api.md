@@ -198,3 +198,95 @@ The lines above are manually entered hypothetical test thresholds, not actual sp
 ## Recommended Task 027 scope for approval
 
 Frontend-only additive Game Total research on Game Preview: typed request/identity validation, shared L3/L5/L10/L20/SEASON/H2H selector using this exact contract, manual line/side controls, `HitRateSummary`, chronological `HistoricalGameTrendsChart` and newest-first `HistoricalGameLog` over the **same** response observations. Default L5, manual line initially unset, unknown/short samples and push denominator explicit; preserve reference columns/finality and independent team errors/cancellation/theme/mobile/accessibility. No frontend calculations, new endpoint or duplicated history pipeline. Recharts installation is not approved by Task 026; request a narrow dependency approval with UI scope or use an agreed React/SVG fallback. Keep Team Total/Spread/first-half markets for their separately approved tasks.
+
+## Team Total extension
+
+The subsequently approved Team Total task adds `market=TEAM_TOTAL` to this same
+read-only endpoint. Default `GAME_TOTAL` responses and calculations remain intact.
+Selection, six windows, season/stage separation, chronology, accepted-pair rules,
+Decimal thresholds, push-inclusive denominator and query count are shared.
+Team Total observations add `team_points` from the selected team's reported score;
+`combined_points` retains its actual combined-score meaning for context. Team Total
+`scores_available` refers to the selected-team score only, so an absent opponent
+score does not discard a usable team score. The summary uses `average_team_points`;
+`average_combined_points` is null for this market. Missing team points are never zero.
+
+Team Total references are explicitly null with
+`team_total_reference_unavailable`; no implied lines are calculated. Coverage
+therefore reports unavailable references independently of usable scoring history.
+Game Preview's Research market selector reuses the chart/log/controls/summary;
+changing market clears the manual threshold and cancels superseded requests.
+Team identity, window and side remain selected. Same-market team changes retain
+an explicitly manual research threshold. Existing gray/blue theme is reused.
+
+Focused verification uses synthetic in-memory SQL and frontend fixtures, not live
+PostgreSQL. Run from WSL (project root):
+
+```bash
+cd backend
+RUN_DATABASE_TESTS=0 ../.venv/bin/pytest tests/test_team_total_research.py tests/test_game_research.py tests/test_team_trends.py -m 'not database and not api' -q
+cd ..
+npm --prefix frontend test -- src/test/gameResearch.test.tsx src/test/matchup.test.tsx src/test/theme.test.tsx src/test/markets.test.tsx src/test/trends.test.tsx
+npm --prefix frontend run typecheck
+npm --prefix frontend run build
+```
+
+The optional HTTP success tests marked `api` require separate local verification;
+the current environment stalls on the success path using the synchronous endpoint
+thread pool. No schema, ingestion or accepted NFL data changes were made.
+
+## Moneyline and Spread extension
+
+The next approved feature adds `market=SPREAD` and `market=MONEYLINE` to the same
+read-only endpoint. Both reuse accepted reciprocal history, all six windows,
+strict matchup cutoff and same-season/REG or POST selection. Both require the two
+reported scores; `scoring_margin` is selected-team score minus opponent score.
+Missing pairs stay unavailable, including one-sided score reports. Existing
+Game Total and Team Total metric fields and defaults retain their meanings.
+
+SPREAD accepts a signed manual Decimal `line` within ±1,000,000 and six decimal
+places. COVER means margin + handicap > 0; FAIL means < 0; equality is PUSH.
+The summary supplies `cover_count`, `fail_count`, `push_count`, `average_margin`
+and covers / usable score pairs, including pushes. No line means unavailable ATS
+outcomes/rate, while margins and historical source references remain visible.
+Historical `reference_spread` validates original source identity/hash and uses the
+same orientation as existing markets: raw nflverse spread for AWAY, negated for
+HOME. It is separate from the custom line, not a verified closing price. Its
+availability is reported in `games_with_reference_spread` and
+`games_without_reference_spread`; total-reference counts are not repurposed.
+
+MONEYLINE needs no line and rejects one. Outcomes are descriptive WIN, LOSS or
+TIE, with summary `win_count`, `loss_count`, `tie_count` and `average_margin`.
+`hit_rate` is wins / usable score pairs, **including ties**, with explicit policy
+`usable_scores_including_ties`. No scores means no rate. A tie is not asserted to
+be a settled moneyline push. No moneyline prices, payouts, or implied win
+probabilities are provided. Price/reference availability is not a prerequisite
+for complete descriptive scoring coverage. Both new markets reject `side=UNDER`;
+the shared default `OVER` is retained only as a contract placeholder, and no
+Over/Under selector appears for them. Existing `/markets` settlement conventions
+remain unchanged.
+
+Game Preview reuses the existing market/team/window controls, chart, summary and
+log. Market changes clear the custom line; team changes retain an explicitly
+manual selected-team scenario. The signed chart plots margin bars above/below
+zero. For SPREAD its threshold is **−handicap**, labeled alongside the entered
+handicap; Moneyline marks zero as the W/L boundary. These geometric transforms do
+not classify outcomes or calculate rates in React. Current accepted source scores
+remain UNKNOWN/UNVERIFIED when supported only at that evidence level.
+
+Focused verification from WSL:
+
+```bash
+cd backend
+RUN_DATABASE_TESTS=0 ../.venv/bin/pytest tests/test_margin_research.py tests/test_game_research.py tests/test_team_total_research.py tests/test_markets.py -m 'not api and not database' -q
+cd ..
+npm --prefix frontend test -- src/test/gameResearch.test.tsx src/test/theme.test.tsx src/test/matchup.test.tsx src/test/markets.test.tsx
+npm --prefix frontend run typecheck
+npm --prefix frontend run build
+```
+
+These checks use synthetic in-memory SQL and API fixtures. Live PostgreSQL,
+synchronous HTTP success tests and browser/device visual acceptance remain local
+verification steps; no migrations, ingestion, source additions or dependency
+changes are involved. In Game Preview verify both teams, signed handicaps,
+pick'em, pushes, all windows, Moneyline ties, and the original two totals markets.

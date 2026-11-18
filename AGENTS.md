@@ -2,7 +2,26 @@
 
 This file governs any AI coding agent working in this repository. Read `README.md`, `docs/product-requirements.md`, `docs/architecture.md`, `docs/decisions.md`, and the currently approved task before action.
 
-## Collapsible navigation — current approved frontend scope
+## Moneyline and Spread research — current approved feature scope
+
+Owner approved descriptive W/L/T and signed selected-team spread research in the
+shared Game Preview dashboard, with a minimal read-only backend extension. Reuse
+accepted history, exact Decimal comparisons, chronology and existing market
+reference signs. No price/probability invention or certified settlement claims.
+Preserve total markets and shared gray/blue UI. Focused tests/typecheck/build only;
+no schema, ingestion, source, dependency or publication changes. See the extension
+in `docs/game-total-research-api.md`.
+
+## Team Total research — prior approved feature scope
+
+Owner approved selected-team points research alongside Game Total, with the smallest
+read-only backend extension if needed. Reuse accepted selection, Decimal comparisons,
+shared frontend chart/log/controls and existing gray/blue theme. See the Team Total
+extension in `docs/game-total-research-api.md`. No schema, ingestion, accepted-data,
+dependency or publication changes. Focused synthetic backend/frontend tests,
+TypeScript and production build are authorized.
+
+## Collapsible navigation — prior approved frontend scope
 
 Owner approved a shared collapsible desktop sidebar and closed-by-default mobile
 navigation disclosure. See `docs/sidebar-navigation.md`. Preserve routes, API calls,

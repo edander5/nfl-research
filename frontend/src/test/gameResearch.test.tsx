@@ -14,10 +14,12 @@ import { detail, emptyRankings, game, noGameResearch, noMarkets, noTeamLogs, noT
 // not frontend fallback calculations or production NFL records.
 function fixture(path:string,matchup=game()):GameResearchResponse {
   const result=noGameResearch(path),data=result.data;
+  const teamTotal=new URL(path,'http://test').searchParams.get('market')==='TEAM_TOTAL';
+  data.market=teamTotal?'TEAM_TOTAL':'GAME_TOTAL';
   const team=data.team.id===matchup.away_team.id?matchup.away_team:matchup.home_team;
   const opponent=team.id===matchup.away_team.id?matchup.home_team:matchup.away_team;
   data.team=team;data.opponent_id=opponent.id;
-  const all=[55,44,0,null];
+  const all=teamTotal?[24,20,0,null]:[55,44,0,null];
   const values=data.window==='L3'?all.slice(0,3):all;
   const metricOutcome=(value:number|null)=>value===null||data.line===null?'UNDETERMINED':value>Number(data.line)?'OVER':value<Number(data.line)?'UNDER':'PUSH';
   data.observations=values.map((value,index):GameObservation=>{
@@ -26,11 +28,11 @@ function fixture(path:string,matchup=game()):GameResearchResponse {
       season:data.season,season_type:data.season_type,week:10-index,scheduled_kickoff_utc:date,source_gameday:null,
       team,opponent,side:index%2===0?'HOME':'AWAY',gross_passing_yards:210,original_sack_yards:-10,
       net_passing_yards:200,rushing_yards:80,net_passing_yards_allowed:220,rushing_yards_allowed:90,
-      reported_points_scored:value===null?null:0,reported_points_allowed:value,status:'UNKNOWN',score_finality:value===null?'NOT_REPORTED':'UNVERIFIED',
+      reported_points_scored:teamTotal?value:value===null?null:0,reported_points_allowed:teamTotal?(index===2?null:10):value,status:'UNKNOWN',score_finality:!teamTotal&&value===null?'NOT_REPORTED':'UNVERIFIED',
       accepted_pair_id:`synthetic-pair-${index}`,selection_generation:1,revision_recorded_at:'2026-11-01T00:00:00Z',schedule_source_artifact_id:'synthetic-schedule',
       provenance:{artifact_id:'synthetic-stats',provider:'nflverse',artifact_sha256:'a'.repeat(64),origin_status:'DECLARED',documented_source_url:null,license_url:null,attribution:'Synthetic only',source_record_sha256:'b'.repeat(64),source_line:2},
-      combined_points:value,scores_available:value!==null,outcome:metricOutcome(value),outcome_unavailable_reason:value===null?'scores_unavailable':data.line===null?'threshold_required':null,
-      reference_total:{line:index===0?'40.5':null,outcome:index===0?'OVER':'UNDETERMINED',unavailable_reason:index===0?null:'total_line_unavailable',
+      ...(teamTotal?{team_points:value}:{}),combined_points:teamTotal?(value!==null&&index!==2?value+10:null):value,scores_available:value!==null,outcome:metricOutcome(value),outcome_unavailable_reason:value===null?'scores_unavailable':data.line===null?'threshold_required':null,
+      reference_total:{line:!teamTotal&&index===0?'40.5':null,outcome:!teamTotal&&index===0?'OVER':'UNDETERMINED',unavailable_reason:teamTotal?'team_total_reference_unavailable':index===0?null:'total_line_unavailable',
         classification:'UNVERIFIED_SOURCE_REFERENCE',provider:'nflverse',bookmaker:null,quote_updated_at:null,freshness:'UNKNOWN',provenance:null,warnings:[]}};
   });
   const known=values.filter((value):value is number=>value!==null);
@@ -39,13 +41,13 @@ function fixture(path:string,matchup=game()):GameResearchResponse {
   const pushes=data.line===null?null:data.observations.filter(row=>row.outcome==='PUSH').length;
   const hits=data.side==='OVER'?over:under;
   data.summary={...data.summary,eligible_game_count:values.length,games_with_usable_scores:known.length,games_without_usable_scores:values.length-known.length,
-    average_combined_points:33,over_count:over,under_count:under,push_count:pushes,
+    ...(teamTotal?{average_combined_points:null,average_team_points:14.6666666667}:{average_combined_points:33}),over_count:over,under_count:under,push_count:pushes,
     hit_rate:hits===null?null:hits/known.length,hit_rate_numerator:hits,hit_rate_denominator:data.line===null?null:known.length,
     outcomes_unavailable_reason:data.line===null?'threshold_required':null};
   data.availability='PARTIAL';
   result.meta={...result.meta,cutoff_utc:matchup.scheduled_kickoff_utc ?? game().scheduled_kickoff_utc!,unavailable_reason:null,
     available_eligible_games:values.length,accepted_games_in_scope:values.length,selected_unknown_status_games:values.length,
-    selected_unverified_score_games:values.length,games_with_reference_total:1,games_without_reference_total:values.length-1,
+    selected_unverified_score_games:values.length,games_with_reference_total:teamTotal?0:1,games_without_reference_total:teamTotal?values.length:values.length-1,
     scores_complete:known.length===values.length,window_complete:data.requested_game_count===values.length,
     selection_semantics:'Synthetic same-season scope',threshold_semantics:'Synthetic including-push policy',reference_semantics:'Synthetic unverified references'};
   return result;
@@ -238,4 +240,202 @@ it('rejects HTML and normalizes manual decimal input without floating threshold 
   const controller=new AbortController();const fetcher=vi.fn(()=>new Response('<html/>',{headers:{'content-type':'text/html'}}));vi.stubGlobal('fetch',fetcher);
   await expect(gameResearch(game().away_team,game(),'L5',null,'OVER',controller.signal)).rejects.toThrow('unexpected response');
   expect(fetcher).toHaveBeenCalledWith(expect.any(String),expect.objectContaining({signal:controller.signal}));
+});
+
+const teamSection=()=>screen.getByRole('region',{name:'Team Total Research'});
+const teamSummary=()=>within(teamSection()).getByLabelText('Team Total summary');
+async function teamLoaded(){return within(teamSection()).findByRole('table',{name:/Historical Team Total log/});}
+function chooseTeamTotal(){fireEvent.change(screen.getByLabelText('Research market'),{target:{value:'TEAM_TOTAL'}});}
+function applyTeamLine(value:string){fireEvent.change(screen.getByLabelText('Custom Team Total line'),{target:{value}});fireEvent.click(screen.getByRole('button',{name:'Apply line'}));}
+
+it.each(['L3','L5','L10','L20','SEASON','H2H'] as const)('reuses the chart/log for Team Total %s and switches selected-team identity',async window=>{
+  const fetcher=mock();open();await loaded();chooseTeamTotal();await teamLoaded();
+  fireEvent.change(screen.getByLabelText('Research window'),{target:{value:window}});await teamLoaded();
+  expect(within(teamSummary()).getByText('Average team points')).toBeInTheDocument();
+  expect(within(teamSummary()).queryByText('Average combined points')).not.toBeInTheDocument();
+  const bars=within(teamSection()).getAllByRole('img');
+  const table=within(teamSection()).getByRole('table');
+  expect(bars.map(bar=>bar.getAttribute('data-game-id'))).toEqual(within(table).getAllByRole('row').slice(1).map(row=>row.getAttribute('data-game-id')).reverse());
+  expect(within(teamSection()).getByRole('img',{name:/24 team points/})).toBeInTheDocument();
+  expect(within(table).getAllByLabelText('Reference total unavailable')).toHaveLength(window==='L3'?3:4);
+  fireEvent.change(screen.getByLabelText('Analyze team history'),{target:{value:game().home_team.id}});await teamLoaded();
+  expect(within(teamSection()).getByText(/Synthetic Home history · current opponent: Synthetic Away/)).toBeInTheDocument();
+  expect(fetcher.mock.calls.some(([url])=>url.includes(`/teams/${game().home_team.id}/game-research?`)&&url.includes(`window=${window}`)&&url.includes('market=TEAM_TOTAL')&&url.includes(`matchup_id=${game().id}`))).toBe(true);
+});
+
+it('resets market thresholds, uses team backend rates/pushes, steps lines and restores Game Total',async()=>{
+  mock();open();await loaded();apply('44');await loaded();chooseTeamTotal();await teamLoaded();
+  expect(screen.getByLabelText('Custom Team Total line')).toHaveValue(null);
+  expect(within(teamSummary()).getByText('Hit rate unavailable')).toBeInTheDocument();
+  applyTeamLine('20');await waitFor(()=>expect(within(teamSummary()).getByText('Over 20')).toBeInTheDocument());
+  expect(within(teamSummary()).getByText('1 / 1 / 1')).toBeInTheDocument();
+  expect(within(teamSummary()).getByText('33.3%')).toBeInTheDocument();
+  expect(within(teamSection()).getByText('Push · PUSH at 20')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Research side'),{target:{value:'UNDER'}});
+  await waitFor(()=>expect(within(teamSummary()).getByText('Under 20')).toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button',{name:'Increase Team Total line by 0.5'}));
+  await waitFor(()=>expect(within(teamSummary()).getByText('Under 20.5')).toBeInTheDocument());
+  expect(within(teamSummary()).getByText('66.7%')).toBeInTheDocument();
+  expect(within(teamSection()).getByRole('img',{name:/: 0 team points/})).toBeInTheDocument();
+  expect(within(teamSection()).getByLabelText('Team points unavailable')).toHaveTextContent('—');
+  fireEvent.change(screen.getByLabelText('Research market'),{target:{value:'GAME_TOTAL'}});await loaded();
+  expect(screen.getByLabelText('Custom Game Total line')).toHaveValue(null);
+  expect(within(chart()).getByRole('img',{name:/55 combined points/})).toBeInTheDocument();
+});
+
+it('isolates rapid market changes and cancels a late Team Total result',async()=>{
+  let pending:{url:string;signal?:AbortSignal|null;resolve:(response:Response)=>void}|undefined;
+  mock((url,init)=>url.includes('market=TEAM_TOTAL')?new Promise<Response>(resolve=>{pending={url,signal:init?.signal,resolve};}):json(fixture(url)));
+  open();await loaded();chooseTeamTotal();await waitFor(()=>expect(pending).toBeDefined());
+  expect(within(teamSection()).getByRole('status')).toHaveTextContent('Loading Team Total');expect(within(teamSection()).queryByRole('table')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Research market'),{target:{value:'GAME_TOTAL'}});await loaded();
+  expect(pending!.signal?.aborted).toBe(true);pending!.resolve(json(fixture(pending!.url)));
+  await waitFor(()=>expect(within(chart()).getByRole('img',{name:/55 combined points/})).toBeInTheDocument());
+});
+
+it('handles Team Total empty/errors and validates the team market response',async()=>{
+  mock(url=>url.includes('market=TEAM_TOTAL')?json({},503):json(fixture(url)));open();await loaded();chooseTeamTotal();
+  expect(await within(teamSection()).findByRole('alert')).toHaveTextContent('Team Total research could not be loaded');
+  vi.stubGlobal('fetch',vi.fn((url:string)=>json(fixture(url.replace('TEAM_TOTAL','GAME_TOTAL')))));
+  await expect(gameResearch(game().away_team,game(),'L5',null,'OVER',undefined,'TEAM_TOTAL')).rejects.toThrow('Invalid Team Total');
+});
+
+it.each(['no_h2h_games','matchup_kickoff_unknown'] as const)('shows Team Total %s explicitly',async reason=>{
+  mock(url=>{
+    if(!url.includes('market=TEAM_TOTAL'))return json(fixture(url));
+    const response=noGameResearch(url);response.data.market='TEAM_TOTAL';response.data.summary.average_team_points=null;
+    response.meta.unavailable_reason=reason;
+    if(reason==='matchup_kickoff_unknown'){response.data.availability='UNAVAILABLE';response.meta.cutoff_utc=null;}
+    return json(response);
+  });
+  open();await loaded();chooseTeamTotal();
+  if(reason==='no_h2h_games')fireEvent.change(screen.getByLabelText('Research window'),{target:{value:'H2H'}});
+  await within(teamSection()).findByText(reason==='no_h2h_games'?/No eligible head-to-head/:/Research unavailable: matchup kickoff/);
+  expect(within(teamSection()).queryByRole('table')).not.toBeInTheDocument();expect(within(teamSection()).queryByRole('img')).not.toBeInTheDocument();
+});
+
+it('displays authoritative Team Total average/rate rather than recomputing the series',async()=>{
+  mock(url=>{const response=fixture(url);if(response.data.market==='TEAM_TOTAL'&&response.data.line!==null){response.data.summary.average_team_points=77.7;response.data.summary.hit_rate=0.2;}return json(response);});
+  open();await loaded();chooseTeamTotal();await teamLoaded();applyTeamLine('20');
+  await waitFor(()=>expect(within(teamSummary()).getByText('20%')).toBeInTheDocument());
+  expect(within(teamSummary()).getByText('77.7')).toBeInTheDocument();
+});
+
+// Synthetic margin-market responses; production outcomes always come from FastAPI.
+function marginFixture(url:string):GameResearchResponse {
+  const params=new URL(url,'http://test').searchParams,market=params.get('market') as 'SPREAD'|'MONEYLINE';
+  const result=fixture(url.replace(market,'GAME_TOTAL')),data=result.data;
+  data.market=market;
+  const home=data.team.id===game().home_team.id;
+  const own=[24,17,0,null],other=[20,20,0,14];
+  data.observations=data.observations.map((row,i)=>{
+    const teamScore=home?other[i]:own[i],opponentScore=home?own[i]:other[i];
+    const margin=teamScore===null||opponentScore===null?null:teamScore-opponentScore;
+    const delta=margin===null?null:margin+Number(data.line ?? 0);
+    const outcome=delta===null||market==='SPREAD'&&data.line===null?'UNDETERMINED':market==='MONEYLINE'?(delta>0?'WIN':delta<0?'LOSS':'TIE'):delta>0?'COVER':delta<0?'FAIL':'PUSH';
+    const reference={...row.reference_total,line:market==='SPREAD'&&i<2?(i===0?'-3.5':'3'):null,outcome:'UNDETERMINED' as const};
+    return {...row,reported_points_scored:teamScore,reported_points_allowed:opponentScore,scoring_margin:margin,
+      combined_points:teamScore!==null&&opponentScore!==null?teamScore+opponentScore:null,scores_available:margin!==null,
+      outcome,outcome_unavailable_reason:margin===null?'scores_unavailable':market==='SPREAD'&&data.line===null?'threshold_required':null,
+      reference_total:{...row.reference_total,line:null,outcome:'UNDETERMINED',provenance:null},reference_spread:reference};
+  });
+  const rows=data.observations,usable=rows.filter(row=>row.scoring_margin!==null),count=(value:string)=>rows.filter(row=>row.outcome===value).length;
+  const active=market==='MONEYLINE'||data.line!==null;
+  data.summary={...data.summary,average_combined_points:null,average_margin:usable.reduce((sum,row)=>sum+row.scoring_margin!,0)/usable.length,
+    games_with_usable_scores:usable.length,games_without_usable_scores:rows.length-usable.length,
+    over_count:null,under_count:null,push_count:market==='SPREAD'&&active?count('PUSH'):null,
+    win_count:market==='MONEYLINE'?count('WIN'):null,loss_count:market==='MONEYLINE'?count('LOSS'):null,tie_count:market==='MONEYLINE'?count('TIE'):null,
+    cover_count:market==='SPREAD'&&active?count('COVER'):null,fail_count:market==='SPREAD'&&active?count('FAIL'):null,
+    hit_rate:active?count(market==='MONEYLINE'?'WIN':'COVER')/usable.length:null,
+    hit_rate_numerator:active?count(market==='MONEYLINE'?'WIN':'COVER'):null,hit_rate_denominator:active?usable.length:null,
+    hit_rate_denominator_policy:market==='MONEYLINE'?'usable_scores_including_ties':'usable_scores_including_pushes',outcomes_unavailable_reason:active?null:'threshold_required'};
+  result.meta={...result.meta,games_with_reference_total:0,games_without_reference_total:rows.length,games_with_reference_spread:market==='SPREAD'?2:0,games_without_reference_spread:market==='SPREAD'?rows.length-2:rows.length};
+  return result;
+}
+function mockMargins(){return mock(url=>json(/market=(SPREAD|MONEYLINE)/.test(url)?marginFixture(url):fixture(url)));}
+function chooseMarket(market:string){fireEvent.change(screen.getByLabelText('Research market'),{target:{value:market}});}
+const marginSection=(market:string)=>screen.getByRole('region',{name:`${market} Research`});
+async function marginLoaded(market:string){return within(marginSection(market)).findByRole('table',{name:new RegExp(`Historical ${market} log`)});}
+const marginSummary=(market:string)=>within(marginSection(market)).getByLabelText(`${market} summary`);
+function applySpread(value:string){fireEvent.change(screen.getByLabelText('Custom Spread line'),{target:{value}});fireEvent.click(screen.getByRole('button',{name:'Apply line'}));}
+
+it.each(['SPREAD','MONEYLINE'] as const)('preserves selected-team chronology and all windows in %s',async market=>{
+  const fetcher=mockMargins();open();await loaded();chooseMarket(market);const label=market==='SPREAD'?'Spread':'Moneyline';await marginLoaded(label);
+  for(const window of ['L3','L5','L10','L20','SEASON','H2H']){
+    fireEvent.change(screen.getByLabelText('Research window'),{target:{value:window}});await marginLoaded(label);
+    const section=marginSection(label),bars=within(section).getAllByRole('img'),table=within(section).getByRole('table');
+    expect(bars.map(bar=>bar.getAttribute('data-game-id'))).toEqual(within(table).getAllByRole('row').slice(1).map(row=>row.getAttribute('data-game-id')).reverse());
+    expect(within(section).getByRole('img',{name:/-3 scoring margin/})).toBeInTheDocument();
+  }
+  fireEvent.change(screen.getByLabelText('Analyze team history'),{target:{value:game().home_team.id}});await marginLoaded(label);
+  expect(within(marginSection(label)).getByRole('img',{name:/-4 scoring margin/})).toBeInTheDocument();
+  expect(fetcher.mock.calls.some(([url])=>url.includes(`/teams/${game().home_team.id}/game-research?`)&&url.includes(`market=${market}`)&&url.includes(`matchup_id=${game().id}`)&&url.includes('window=H2H'))).toBe(true);
+});
+
+it('supports negative/positive handicap, exact steps, pushes, and signed margin bar geometry',async()=>{
+  mockMargins();open();await loaded();chooseMarket('SPREAD');await marginLoaded('Spread');
+  expect(screen.queryByLabelText('Research side')).not.toBeInTheDocument();
+  applySpread('-4');await waitFor(()=>expect(within(marginSummary('Spread')).getByText('0 / 2 / 1')).toBeInTheDocument());
+  expect(within(marginSection('Spread')).getByLabelText('Spread handicap -4; margin threshold 4')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Increase Spread line by 0.5'}));
+  await waitFor(()=>expect(within(marginSummary('Spread')).getByText('Selected-team handicap -3.5')).toBeInTheDocument());
+  applySpread('3');await waitFor(()=>expect(within(marginSummary('Spread')).getByText('2 / 0 / 1')).toBeInTheDocument());
+  expect(within(marginSection('Spread')).getByLabelText('Spread handicap 3; margin threshold -3')).toBeInTheDocument();
+  applySpread('0');await waitFor(()=>expect(within(marginSummary('Spread')).getByText('1 / 1 / 1')).toBeInTheDocument());
+  expect(within(marginSummary('Spread')).getByText('33.3%')).toBeInTheDocument();
+  const section=marginSection('Spread');
+  const negative=within(section).getByRole('img',{name:/-3 scoring margin/}).querySelector('rect')!;
+  const positive=within(section).getByRole('img',{name:/: 4 scoring margin/}).querySelector('rect')!;
+  expect(Number(negative.getAttribute('y'))).toBeGreaterThan(Number(positive.getAttribute('y')));
+  expect(Number(negative.getAttribute('height'))).toBeGreaterThan(2);
+  expect(within(section).getByLabelText('Scoring margin unavailable')).toHaveTextContent('—');
+  expect(within(section).getByRole('columnheader',{name:'Unverified selected-team reference spread'})).toBeInTheDocument();
+  expect(canonicalLine('-003.500000',true)).toBe('-3.5');expect(canonicalLine('-0',true)).toBe('0');expect(canonicalLine('-3')).toBeUndefined();
+});
+
+it('shows descriptive Moneyline W/L/T, not push settlement, thresholds or prices',async()=>{
+  mockMargins();open();await loaded();chooseMarket('SPREAD');await marginLoaded('Spread');applySpread('-3');await marginLoaded('Spread');
+  chooseMarket('MONEYLINE');await marginLoaded('Moneyline');
+  expect(screen.queryByLabelText(/Custom .* line/)).not.toBeInTheDocument();expect(screen.queryByLabelText('Research side')).not.toBeInTheDocument();
+  expect(within(marginSummary('Moneyline')).getByText('Wins / losses / ties')).toBeInTheDocument();
+  expect(within(marginSummary('Moneyline')).getByText('1 / 1 / 1')).toBeInTheDocument();
+  expect(within(marginSummary('Moneyline')).getByText('33.3%')).toBeInTheDocument();
+  expect(within(marginSummary('Moneyline')).getByText(/Denominator: 3 usable scored games, including ties/)).toBeInTheDocument();
+  expect(within(marginSection('Moneyline')).getByRole('img',{name:/0 scoring margin; Tie/})).toBeInTheDocument();
+  expect(within(marginSection('Moneyline')).getAllByText('Not supplied')).toHaveLength(4);
+  expect(within(marginSection('Moneyline')).getByLabelText('Win/loss boundary 0')).toBeInTheDocument();
+  chooseMarket('GAME_TOTAL');await loaded();expect(screen.getByLabelText('Custom Game Total line')).toHaveValue(null);
+  expect(within(chart()).getByRole('img',{name:/55 combined points/})).toBeInTheDocument();
+});
+
+it.each(['SPREAD','MONEYLINE'] as const)('rejects invalid margin data for %s',async market=>{
+  vi.stubGlobal('fetch',vi.fn((url:string)=>{const result=marginFixture(url);result.data.observations[0].scoring_margin=undefined;return json(result);}));
+  await expect(gameResearch(game().away_team,game(),'L5',null,'OVER',undefined,market)).rejects.toThrow('Invalid');
+});
+
+it('isolates rapid margin market changes and ignores late spread results',async()=>{
+  let pending:{url:string;signal?:AbortSignal|null;resolve:(value:Response)=>void}|undefined;
+  mock((url,init)=>url.includes('market=SPREAD')?new Promise<Response>(resolve=>{pending={url,signal:init?.signal,resolve};}):json(url.includes('market=MONEYLINE')?marginFixture(url):fixture(url)));
+  open();await loaded();chooseMarket('SPREAD');await waitFor(()=>expect(pending).toBeDefined());
+  expect(within(marginSection('Spread')).getByRole('status')).toHaveTextContent('Loading Spread');
+  chooseMarket('MONEYLINE');await marginLoaded('Moneyline');expect(pending!.signal?.aborted).toBe(true);
+  pending!.resolve(json(marginFixture(pending!.url)));
+  await waitFor(()=>expect(within(marginSummary('Moneyline')).getByText('Wins / losses / ties')).toBeInTheDocument());
+});
+
+it('renders backend Moneyline rates and negative means in both themes',async()=>{
+  mock(url=>{const result=/market=(SPREAD|MONEYLINE)/.test(url)?marginFixture(url):fixture(url);if(result.data.market==='MONEYLINE'){result.data.summary.hit_rate=0.42;result.data.summary.average_margin=-9.9;}return json(result);});
+  open();await loaded();chooseMarket('MONEYLINE');await marginLoaded('Moneyline');
+  for(const theme of ['dark','light']){
+    fireEvent.change(screen.getByLabelText('Theme'),{target:{value:theme}});expect(document.documentElement.classList.contains('dark')).toBe(theme==='dark');
+    expect(within(marginSummary('Moneyline')).getByText('42%')).toBeInTheDocument();expect(within(marginSummary('Moneyline')).getByText('-9.9')).toBeInTheDocument();
+    expect(within(marginSection('Moneyline')).getByRole('img',{name:/4 scoring margin; Win/})).toHaveClass('research-outcome-win');
+    expect(within(marginSection('Moneyline')).getByRole('img',{name:/-3 scoring margin; Loss/})).toHaveClass('research-outcome-loss');
+  }
+});
+
+it.each(['SPREAD','MONEYLINE'] as const)('handles %s failures without breaking Game Total recovery',async market=>{
+  mock(url=>url.includes(`market=${market}`)?json({},503):json(fixture(url)));open();await loaded();chooseMarket(market);
+  const label=market==='SPREAD'?'Spread':'Moneyline';expect(await within(marginSection(label)).findByRole('alert')).toHaveTextContent(`${label} research could not be loaded`);
+  chooseMarket('GAME_TOTAL');await loaded();expect(chart()).toBeInTheDocument();
 });

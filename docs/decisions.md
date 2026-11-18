@@ -237,3 +237,24 @@ without a modal focus trap. Escape and navigation close it and return focus to t
 menu button. Desktop preference is independent of the transient mobile state.
 No dependencies, backend, data, Docker or publication changes. Existing theme
 preference and first-paint behavior remain unchanged. See [navigation guide](sidebar-navigation.md).
+
+
+## Decision 82 — Team Total research adapter
+
+Extend the existing research market parameter with TEAM_TOTAL and typed team-point
+observations/averages; preserve Game Total defaults and shared accepted chronology.
+Compare the selected team's available score with the manual Decimal line; opponent
+score completeness is independent. Keep pushes in the usable-score denominator.
+Reuse one dashboard with a market selector, clearing the line on market changes.
+No inferred team-total offers or new data pipeline. See the [contract extension](game-total-research-api.md#team-total-extension).
+
+
+## Decision 83 — Descriptive Moneyline and selected-team Spread research
+
+Owner approved the shared research adapter/UI for MONEYLINE and SPREAD. Both use
+selected-team margin and unchanged accepted chronology. Signed Decimal handicap
+plus margin determines COVER/FAIL/PUSH; Moneyline score sign determines WIN/LOSS/TIE,
+not settlement. Rates include usable score pairs with pushes/ties explicitly in
+the denominator. Reuse existing source spread signs/provenance, no invented prices.
+Extend the signed SVG axis and market labels rather than duplicate dashboards.
+See the [contract and verification](game-total-research-api.md#moneyline-and-spread-extension).

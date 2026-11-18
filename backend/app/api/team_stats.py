@@ -60,7 +60,7 @@ def get_game_research_service(session: Session = Depends(get_session)):
 @router.get('/teams/{team_id}/game-research', response_model=GameResearchResponse)
 def game_research(team_id: UUID, filters: Annotated[GameResearchFilters, Query()],
                   service: GameResearchService = Depends(get_game_research_service)):
-    """Same-season full-game totals, optional manual line, and unverified reference lines.
+    """Same-season totals, signed-spread and descriptive W/L/T research over accepted history.
 
     Matchup chronology and accepted statistics never establish FINAL or pregame publication.
     """

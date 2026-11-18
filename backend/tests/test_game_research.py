@@ -288,7 +288,7 @@ async def request(app,path,method='GET'):
     '', 'season=2023&season_type=REG', 'season=2027&season_type=REG', 'season=2026&season_type=COMBINED',
     'season=2026&season_type=REG&matchup_id=bad', 'season=2026&season_type=REG&window=ALL',
     'season=2026&season_type=REG&window=L5&window=L10', 'season=2026&season_type=REG&side=ALL',
-    'season=2026&season_type=REG&period=FIRST_HALF', 'season=2026&season_type=REG&market=TEAM_TOTAL',
+    'season=2026&season_type=REG&period=FIRST_HALF', 'season=2026&season_type=REG&market=PLAYER_PROP',
     'season=2026&season_type=REG&line=-1', 'season=2026&season_type=REG&line=NaN',
     'season=2026&season_type=REG&line=Infinity', 'season=2026&season_type=REG&line=1000001',
     'season=2026&season_type=REG&line=44.0000001', 'season=2026&season_type=REG&cross_season=true',

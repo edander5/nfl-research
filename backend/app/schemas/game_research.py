@@ -4,7 +4,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.schedule import SeasonType, TeamView
 from app.schemas.team_stats import SeasonFilters, StatsPolicy, TeamGameStats
@@ -16,11 +16,21 @@ TotalOutcome = Literal['OVER', 'UNDER', 'PUSH', 'UNDETERMINED']
 class GameResearchFilters(SeasonFilters):
     matchup_id: UUID
     window: ResearchWindow = 'L5'
-    market: Literal['GAME_TOTAL'] = 'GAME_TOTAL'
+    market: Literal['GAME_TOTAL', 'TEAM_TOTAL', 'SPREAD', 'MONEYLINE'] = 'GAME_TOTAL'
     period: Literal['FULL_GAME'] = 'FULL_GAME'
-    line: Decimal | None = Field(default=None, ge=0, le=1000000, max_digits=13,
+    line: Decimal | None = Field(default=None, ge=-1000000, le=1000000, max_digits=13,
                                  decimal_places=6, allow_inf_nan=False)
     side: Literal['OVER', 'UNDER'] = 'OVER'
+
+    @model_validator(mode='after')
+    def market_inputs(self):
+        if self.market != 'SPREAD' and self.line is not None and self.line < 0:
+            raise ValueError('Only selected-team spreads accept negative lines')
+        if self.market == 'MONEYLINE' and self.line is not None:
+            raise ValueError('Descriptive Moneyline research does not accept a line')
+        if self.market in ('SPREAD', 'MONEYLINE') and self.side != 'OVER':
+            raise ValueError('Side applies only to total research')
+        return self
 
     @property
     def game_limit(self):
@@ -94,6 +104,54 @@ class GameTotalResearch(BaseModel):
     summary: GameTotalSummary
 
 
+class TeamTotalObservation(GameTotalObservation):
+    team_points: int | None
+
+
+class TeamTotalSummary(GameTotalSummary):
+    average_combined_points: None = None
+    average_team_points: float | None
+
+
+class TeamTotalResearch(GameTotalResearch):
+    market: Literal['TEAM_TOTAL'] = 'TEAM_TOTAL'
+    observations: list[TeamTotalObservation]
+    summary: TeamTotalSummary
+
+
+class HistoricalSpreadReference(HistoricalTotalReference):
+    outcome: Literal['COVER', 'FAIL', 'PUSH', 'UNDETERMINED'] = 'UNDETERMINED'
+
+
+class MarginObservation(GameTotalObservation):
+    scoring_margin: int | None
+    outcome: Literal['WIN', 'LOSS', 'TIE', 'COVER', 'FAIL', 'PUSH', 'UNDETERMINED']
+    reference_spread: HistoricalSpreadReference
+
+
+class MarginSummary(GameTotalSummary):
+    average_combined_points: None = None
+    average_margin: float | None
+    over_count: None = None
+    under_count: None = None
+    win_count: int | None
+    loss_count: int | None
+    tie_count: int | None
+    cover_count: int | None
+    fail_count: int | None
+    hit_rate_denominator_policy: Literal['usable_scores_including_pushes', 'usable_scores_including_ties']
+
+
+class SpreadResearch(GameTotalResearch):
+    market: Literal['SPREAD'] = 'SPREAD'
+    observations: list[MarginObservation]
+    summary: MarginSummary
+
+
+class MoneylineResearch(SpreadResearch):
+    market: Literal['MONEYLINE'] = 'MONEYLINE'
+
+
 class GameResearchMeta(StatsPolicy):
     cutoff_utc: datetime | None
     selection_mode: Literal['before_matchup'] = 'before_matchup'
@@ -108,6 +166,8 @@ class GameResearchMeta(StatsPolicy):
     selected_unverified_score_games: int
     games_with_reference_total: int
     games_without_reference_total: int
+    games_with_reference_spread: int | None = None
+    games_without_reference_spread: int | None = None
     window_complete: bool
     scores_complete: bool
     references_complete: bool
@@ -121,5 +181,5 @@ class GameResearchMeta(StatsPolicy):
 
 
 class GameResearchResponse(BaseModel):
-    data: GameTotalResearch
+    data: GameTotalResearch | TeamTotalResearch | SpreadResearch | MoneylineResearch = Field(discriminator='market')
     meta: GameResearchMeta
