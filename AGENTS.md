@@ -2,7 +2,36 @@
 
 This file governs any AI coding agent working in this repository. Read `README.md`, `docs/product-requirements.md`, `docs/architecture.md`, `docs/decisions.md`, and the currently approved task before action.
 
-## Moneyline and Spread research — current approved feature scope
+## Player identity and candidates — current approved implementation scope
+
+Owner approved a read-only canonical PostgreSQL identity export and deterministic
+prepare-only player-stat candidates. See `docs/player-candidate-preparation.md`.
+Use restricted nfl_api READ ONLY transactions for export; prepare uses pinned local
+artifacts only. Player identities remain provisional without player tables. No
+accepted records, DDL/migrations, permissions, apply/import commands, overrides,
+frontend, dependencies, production writes or publication changes are authorized.
+Focused tests and read-only integration checks are in scope. Later schema/apply
+work requires separate approval.
+
+## Offline player validator — prior approved implementation scope
+
+Owner approved a standalone local-file player validator, JSON/Markdown coverage
+reports and focused synthetic tests. See `docs/offline-player-stats-validator.md`.
+It must not access the database/network, import production data, synthesize stats,
+modify accepted schedule/team facts, or bypass identity/provenance/rights gates.
+Only explicit local source/evidence paths; valid/incomplete/blocked outcomes.
+Future player candidate/schema/apply work still requires separate approval.
+
+## Player data feasibility — prior approved research scope
+
+Owner approved official nflverse player-file research and integrity/participation
+validation, with documentation and narrowly necessary player-roadmap updates only.
+See `docs/player-stats-feasibility.md`. No application/player ingestion code,
+database access or writes, schemas/migrations, accepted-data changes, dependencies,
+existing ingestion edits or publication. Source samples are research evidence, not
+production data. Further validator/schema/ingestion work requires separate approval.
+
+## Moneyline and Spread research — prior approved feature scope
 
 Owner approved descriptive W/L/T and signed selected-team spread research in the
 shared Game Preview dashboard, with a minimal read-only backend extension. Reuse

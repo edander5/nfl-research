@@ -258,3 +258,34 @@ not settlement. Rates include usable score pairs with pushes/ties explicitly in
 the denominator. Reuse existing source spread signs/provenance, no invented prices.
 Extend the signed SVG axis and market labels rather than duplicate dashboards.
 See the [contract and verification](game-total-research-api.md#moneyline-and-spread-extension).
+
+
+## Decision 84 — Player source validation before ingestion
+
+The approved documentation-only audit measured official stats_player weekly CSVs
+and auxiliary identity/participation evidence. Retain nflverse as the primary
+recorded-stat candidate, but do not infer appearances, DNP or zero from absent
+rows. Defer schemas/imports until eligibility, permitted participation evidence
+and accepted-schedule matching are reviewed. The next proposal is an offline
+validator/coverage report, not ingestion. See [findings and evidence](player-stats-feasibility.md).
+
+
+## Decision 85 — Independent offline player validation
+
+Owner approved a stdlib local-file validator before PostgreSQL player ingestion.
+Use hash-bound declared research provenance, exact identity/game joins, separate
+metric/participation coverage and deterministic JSON/Markdown reports. Never infer
+zero/DNP from absence. Distinguish valid supplied inputs, incomplete evidence and
+blocked integrity. Research-only unresolved snap rights remain incomplete, not
+production permission. See [usage and actual sample results](offline-player-stats-validator.md).
+
+
+## Decision 86 — Read-only identities and prepare-only player candidates
+
+Owner approved canonical schedule/team export through restricted nfl_api in
+REPEATABLE READ/READ ONLY and local pinned-evidence candidate preparation.
+Reuse validator checks, exact provider aliases/game IDs and immutable hashes;
+quarantine unresolved rows. With no player schema or accepted baseline, preserve
+GSIS-based provisional keys and null internal UUIDs. Prior-candidate comparisons
+are explicitly research artifact comparisons, never accepted corrections.
+No apply/DDL/grants or acceptance path. See [contract, commands and integration evidence](player-candidate-preparation.md).

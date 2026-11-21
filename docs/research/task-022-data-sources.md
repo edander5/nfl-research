@@ -1,5 +1,11 @@
 # Task 022 — independent data-source feasibility
 
+Subsequent player-specific validation: [actual-file feasibility and integrity
+report](../player-stats-feasibility.md), audited 2026-11-17 local time, supersedes
+this earlier listing-only evidence for player statistics/identity and inspected
+snap/roster samples. It does not authorize ingestion or resolve all participation
+and upstream-use gates. Original findings below retain their historical scope.
+
 Checked 2026-11-17 using public official documentation, upstream source/dictionaries and release listings. **E** denotes those observations; **R** denotes existing repository implementation; **P** denotes a recommendation. No account/key use, provider onboarding, new importer, database access or captured Buckets to Bucks dataset use occurred. A documented loader or listed file does not prove row completeness, current service health or permission from every upstream rights holder.
 
 ## Feasibility matrix

@@ -82,6 +82,32 @@ Sportsbook offers remain a separate optional domain: provider event/player mappi
 
 ### Proposed Task 028 — player source and eligibility validation
 
+**Candidate foundation update:** [read-only canonical export and prepare-only
+player candidates](../player-candidate-preparation.md) are now implemented and
+validated against the current database identities. Recorded stats remain provisional;
+no internal player UUIDs, accepted player baseline, migrations or imports exist.
+Next approval is minimal player identity/revision schema review, not an apply command.
+
+**Subsequent implementation:** the separately approved [offline validator](../offline-player-stats-validator.md)
+now implements local-file integrity, identity, metric and participation coverage
+checks, with synthetic tests and incomplete real-sample reports. Next proposed
+work is a read-only canonical identity-export adapter and guarded player candidate
+preparation/dry-run, requiring separate approval; production schema/apply and
+complete-appearance claims remain gated. The following research-update text
+records the earlier proposal, not permission to start ingestion.
+
+**Subsequent research update (2026-11-17):** the owner-approved
+[player feasibility/integrity audit](../player-stats-feasibility.md) inspected
+actual 2024–2026 weekly stats, player mappings, schedule, sample snaps and weekly
+rosters. Recorded basic statistics and exact game IDs are feasible; missing stat
+rows cannot establish zero/DNP. Appearance/metric completeness, permitted snap
+use and accepted-schedule reconciliation remain gates. The next recommended
+small coding task is an **offline validator/coverage report only**, with explicit
+archived inputs, synthetic tests and no DB writes/acquisition/importer. It still
+requires separate approval. Do not advance directly to 029A schema or 029B imports
+on the assumption that player appearances are complete. Original task numbers
+below remain the proposal archive; this update does not renumber active tasks.
+
 - **Objective/scope:** offline research/validator only for weekly player stats, IDs, rosters and optional snaps; validate all ten PRD markets and appearance population before schema design.
 - **Dependencies/data:** source-matrix rights gates; official 2024–2026 sample bytes and canonical schedule read-only export only if separately approved. No DB writes/imports.
 - **Likely files:** `docs/player-stats-feasibility.md`, narrowly scoped `backend/ingestion/player_stats/` pure validator and synthetic tests if code is explicitly approved for this future task.

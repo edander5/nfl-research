@@ -1,0 +1,143 @@
+{
+  "canonical_snapshot_sha256": "5f857033723e16853bc394fc8b25e23685bf3bbc75c1272721c03ee25c2bfb12",
+  "identity_export_sha256": "c56d1d224b5d6e8212c216729ac8aec2cab79afa7a1bb019ae2c159f2ec76baa",
+  "live_read_only_export": {
+    "aliases": 32,
+    "games": 842,
+    "isolation": "REPEATABLE READ",
+    "role": "nfl_api",
+    "teams": 32,
+    "transaction_read_only": true
+  },
+  "prior_candidate_comparison_2024": {
+    "accepted_baseline_available": false,
+    "changes": {
+      "unchanged_relative_to_prior_candidate": 18961
+    },
+    "scope": "pinned_prior_candidate_not_accepted_statistics"
+  },
+  "samples": {
+    "2024": {
+      "blockers": [
+        "accepted_player_identity_schema_unavailable",
+        "accepted_player_statistics_baseline_unavailable",
+        "source_rights_unresolved"
+      ],
+      "candidate_id": "af4925430354c1c0803f9f1e8dc8de80003271e726e6cc1ce64bd93f3058d4d8",
+      "counts": {
+        "proposed_changes": {
+          "provisional_insert_accepted_baseline_unknown": 18961
+        },
+        "provisional_players": 2001,
+        "quarantined_statistics_rows": 22,
+        "ready_recorded_statistics": 18961
+      },
+      "participation": {
+        "confirmed_participation_with_statistics": 18949,
+        "confirmed_participation_without_statistics": 7625,
+        "duplicate_or_ambiguous_records": 0,
+        "invalid_statistics_records": 0,
+        "missing_or_invalid_statistics": 0,
+        "missing_statistics_records": 0,
+        "participation_conflicts": 0,
+        "reported_nonappearances": 0,
+        "statistics_rows": 18983,
+        "unidentified_records": 22,
+        "unique_identified_game_matches": 18961,
+        "unknown_participation": 13,
+        "unmatched_schedule_records": 0,
+        "unresolved_player_records": 0,
+        "valid_identified_player_game_records": 18961
+      },
+      "quarantine_reasons": {
+        "unidentified_player": 22
+      },
+      "status": "prepared_with_blockers",
+      "warnings": [
+        "quarantined_records_not_silently_discarded",
+        "source_or_participation_coverage_incomplete"
+      ]
+    },
+    "2025": {
+      "blockers": [
+        "accepted_player_identity_schema_unavailable",
+        "accepted_player_statistics_baseline_unavailable"
+      ],
+      "candidate_id": "d12474bcab3b983a1eeda3fe7f38eedaecf8779f0e7d8c461078dbaa587ed1f8",
+      "counts": {
+        "proposed_changes": {
+          "provisional_insert_accepted_baseline_unknown": 19400
+        },
+        "provisional_players": 2024,
+        "quarantined_statistics_rows": 22,
+        "ready_recorded_statistics": 19400
+      },
+      "participation": {
+        "confirmed_participation_with_statistics": 5628,
+        "confirmed_participation_without_statistics": 0,
+        "duplicate_or_ambiguous_records": 0,
+        "invalid_statistics_records": 0,
+        "missing_or_invalid_statistics": 0,
+        "missing_statistics_records": 0,
+        "participation_conflicts": 0,
+        "reported_nonappearances": 0,
+        "statistics_rows": 19422,
+        "unidentified_records": 22,
+        "unique_identified_game_matches": 19400,
+        "unknown_participation": 13772,
+        "unmatched_schedule_records": 0,
+        "unresolved_player_records": 0,
+        "valid_identified_player_game_records": 19400
+      },
+      "quarantine_reasons": {
+        "unidentified_player": 22
+      },
+      "status": "prepared_with_blockers",
+      "warnings": [
+        "quarantined_records_not_silently_discarded",
+        "source_or_participation_coverage_incomplete"
+      ]
+    },
+    "2026": {
+      "blockers": [
+        "accepted_player_identity_schema_unavailable",
+        "accepted_player_statistics_baseline_unavailable",
+        "source_rights_unresolved"
+      ],
+      "candidate_id": "6a12bfa7ddd0b71e4c25774657517f212818995ed8bd842138ab5e878e8e682f",
+      "counts": {
+        "proposed_changes": {
+          "provisional_insert_accepted_baseline_unknown": 10436
+        },
+        "provisional_players": 1806,
+        "quarantined_statistics_rows": 10,
+        "ready_recorded_statistics": 10436
+      },
+      "participation": {
+        "confirmed_participation_with_statistics": 10419,
+        "confirmed_participation_without_statistics": 3568,
+        "duplicate_or_ambiguous_records": 0,
+        "invalid_statistics_records": 0,
+        "missing_or_invalid_statistics": 0,
+        "missing_statistics_records": 0,
+        "participation_conflicts": 0,
+        "reported_nonappearances": 0,
+        "statistics_rows": 10446,
+        "unidentified_records": 10,
+        "unique_identified_game_matches": 10436,
+        "unknown_participation": 18,
+        "unmatched_schedule_records": 0,
+        "unresolved_player_records": 0,
+        "valid_identified_player_game_records": 10436
+      },
+      "quarantine_reasons": {
+        "unidentified_player": 10
+      },
+      "status": "prepared_with_blockers",
+      "warnings": [
+        "quarantined_records_not_silently_discarded",
+        "source_or_participation_coverage_incomplete"
+      ]
+    }
+  }
+}

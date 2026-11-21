@@ -1,0 +1,852 @@
+{
+  "files": {
+    "snap_counts_2026.csv": {
+      "bytes": 1258135,
+      "sha256": "f8fa8e23e3c12ef29dacbfaf55d0ac3b6fe63ad3c1fd4557baa5e0765fc93d57",
+      "url": "https://github.com/nflverse/nflverse-data/releases/download/snap_counts/snap_counts_2026.csv",
+      "local_download_completed_at_utc": "2026-11-18T01:27:32.911888+00:00"
+    },
+    "stats_player_week_2025.csv": {
+      "bytes": 8656387,
+      "sha256": "e5e0615b3d96a3eaebfaee91e55afb4a4e7fe0caf057454177bcd7d6ad4bcfc2",
+      "url": "https://github.com/nflverse/nflverse-data/releases/download/stats_player/stats_player_week_2025.csv",
+      "asset_id": 513243464,
+      "asset_updated_at": "2026-08-13T16:51:22Z",
+      "publisher_digest": "sha256:e5e0615b3d96a3eaebfaee91e55afb4a4e7fe0caf057454177bcd7d6ad4bcfc2",
+      "publisher_digest_matches": true,
+      "local_download_completed_at_utc": "2026-11-18T01:21:09.591926+00:00"
+    },
+    "stats_player_week_2024.csv": {
+      "bytes": 8470040,
+      "sha256": "3ddc45a84f759aa348ce465ae001752c530575455717657cdfe1f8abfcdb4759",
+      "url": "https://github.com/nflverse/nflverse-data/releases/download/stats_player/stats_player_week_2024.csv",
+      "asset_id": 513240736,
+      "asset_updated_at": "2026-08-13T16:49:11Z",
+      "publisher_digest": "sha256:3ddc45a84f759aa348ce465ae001752c530575455717657cdfe1f8abfcdb4759",
+      "publisher_digest_matches": true,
+      "local_download_completed_at_utc": "2026-11-18T01:17:01.915950+00:00"
+    },
+    "roster_weekly_2026.csv": {
+      "bytes": 8718056,
+      "sha256": "6e222ed84d304ecf8ea92f02e52bf9ccf2451ebaf965e23a0ae44697f01e3636",
+      "url": "https://github.com/nflverse/nflverse-data/releases/download/weekly_rosters/roster_weekly_2026.csv",
+      "local_download_completed_at_utc": "2026-11-18T01:27:33.795887+00:00"
+    },
+    "snap_counts_2024.csv": {
+      "bytes": 2402841,
+      "sha256": "a2aa58efe093f8aa0ad5aadf09f81d8ec690a1183bd2dde68d20e7f109a9c335",
+      "url": "https://github.com/nflverse/nflverse-data/releases/download/snap_counts/snap_counts_2024.csv",
+      "local_download_completed_at_utc": "2026-11-18T01:27:32.639888+00:00"
+    },
+    "games.csv": {
+      "bytes": 2190569,
+      "sha256": "cbf51a5f0b5999455f66501b2fe434024b810444eb8322cd991340d67ef8dbc6",
+      "url": "https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv",
+      "local_download_completed_at_utc": "2026-11-18T01:27:30.975888+00:00"
+    },
+    "players.csv": {
+      "bytes": 7308951,
+      "sha256": "07d69a7df6fe8ef7e0d104d3414ef145cd4354bd471a4235b05e30800021fe5d",
+      "url": "https://github.com/nflverse/nflverse-data/releases/download/players/players.csv",
+      "local_download_completed_at_utc": "2026-11-18T01:27:32.267888+00:00"
+    },
+    "stats_player_week_2026.csv": {
+      "bytes": 4648944,
+      "sha256": "d8ec7281296fc9c1e396f7781714505ea8cfcd949e7240301e423af30c582ac9",
+      "url": "https://github.com/nflverse/nflverse-data/releases/download/stats_player/stats_player_week_2026.csv",
+      "asset_id": 760167593,
+      "asset_updated_at": "2026-11-17T18:31:27Z",
+      "publisher_digest": "sha256:d8ec7281296fc9c1e396f7781714505ea8cfcd949e7240301e423af30c582ac9",
+      "publisher_digest_matches": true,
+      "local_download_completed_at_utc": "2026-11-18T01:21:15.631925+00:00"
+    }
+  },
+  "seasons": {
+    "2024": {
+      "rows": 18983,
+      "columns": 150,
+      "nonblank_players": 2001,
+      "blank_player_rows": 22,
+      "malformed_nonblank_ids": 0,
+      "dup_player_game": 0,
+      "dup_player_week": 0,
+      "stages": {
+        "REG": 18130,
+        "POST": 853
+      },
+      "games": 285,
+      "game_context_bad": 0,
+      "bad_examples": [],
+      "registry_missing_rows": 0,
+      "registry_ambiguous_rows": 0,
+      "multi_team_players": 75,
+      "trade_examples": [
+        {
+          "id": "00-0030564",
+          "names": [
+            "DeAndre Hopkins"
+          ],
+          "teams": [
+            "KC",
+            "TEN"
+          ]
+        },
+        {
+          "id": "00-0031381",
+          "names": [
+            "Davante Adams"
+          ],
+          "teams": [
+            "LV",
+            "NYJ"
+          ]
+        },
+        {
+          "id": "00-0031544",
+          "names": [
+            "Amari Cooper"
+          ],
+          "teams": [
+            "BUF",
+            "CLE"
+          ]
+        }
+      ],
+      "zero_all_12_known_id_rows": 13378,
+      "stat_fields": {
+        "passing_yards": {
+          "null": 0,
+          "zero": 18315,
+          "negative": 3,
+          "nonintegral": 0,
+          "min": "-4",
+          "max": "509"
+        },
+        "attempts": {
+          "null": 0,
+          "zero": 18286,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "59"
+        },
+        "completions": {
+          "null": 0,
+          "zero": 18315,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "42"
+        },
+        "passing_tds": {
+          "null": 0,
+          "zero": 18524,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "5"
+        },
+        "passing_interceptions": {
+          "null": 0,
+          "zero": 18702,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "5"
+        },
+        "rushing_yards": {
+          "null": 0,
+          "zero": 16682,
+          "negative": 161,
+          "nonintegral": 0,
+          "min": "-18",
+          "max": "255"
+        },
+        "carries": {
+          "null": 0,
+          "zero": 16625,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "34"
+        },
+        "rushing_tds": {
+          "null": 0,
+          "zero": 18534,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "3"
+        },
+        "receiving_yards": {
+          "null": 0,
+          "zero": 15004,
+          "negative": 58,
+          "nonintegral": 0,
+          "min": "-13",
+          "max": "264"
+        },
+        "receptions": {
+          "null": 0,
+          "zero": 14968,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "14"
+        },
+        "targets": {
+          "null": 0,
+          "zero": 14529,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "23"
+        },
+        "receiving_tds": {
+          "null": 0,
+          "zero": 18229,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "3"
+        }
+      },
+      "missing_other_fields": {
+        "player_name": 22,
+        "player_display_name": 22,
+        "position": 22,
+        "game_id": 0,
+        "team": 0,
+        "opponent_team": 0,
+        "passing_epa": 18276,
+        "passing_cpoe": 18289,
+        "target_share": 0,
+        "wopr": 0
+      },
+      "schedule_reported_score_games": 285,
+      "schedule_scored_games_without_stats": []
+    },
+    "2025": {
+      "rows": 19422,
+      "columns": 150,
+      "nonblank_players": 2024,
+      "blank_player_rows": 22,
+      "malformed_nonblank_ids": 0,
+      "dup_player_game": 0,
+      "dup_player_week": 0,
+      "stages": {
+        "REG": 18540,
+        "POST": 882
+      },
+      "games": 285,
+      "game_context_bad": 0,
+      "bad_examples": [],
+      "registry_missing_rows": 0,
+      "registry_ambiguous_rows": 0,
+      "multi_team_players": 88,
+      "trade_examples": [
+        {
+          "id": "00-0026158",
+          "names": [
+            "Joe Flacco"
+          ],
+          "teams": [
+            "CIN",
+            "CLE"
+          ]
+        },
+        {
+          "id": "00-0030035",
+          "names": [
+            "Adam Thielen"
+          ],
+          "teams": [
+            "MIN",
+            "PIT"
+          ]
+        },
+        {
+          "id": "00-0030757",
+          "names": [
+            "Mike Pennel"
+          ],
+          "teams": [
+            "CIN",
+            "KC"
+          ]
+        }
+      ],
+      "zero_all_12_known_id_rows": 13772,
+      "stat_fields": {
+        "passing_yards": {
+          "null": 0,
+          "zero": 18771,
+          "negative": 1,
+          "nonintegral": 0,
+          "min": "-2",
+          "max": "470"
+        },
+        "attempts": {
+          "null": 0,
+          "zero": 18738,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "57"
+        },
+        "completions": {
+          "null": 0,
+          "zero": 18769,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "47"
+        },
+        "passing_tds": {
+          "null": 0,
+          "zero": 18963,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "5"
+        },
+        "passing_interceptions": {
+          "null": 0,
+          "zero": 19125,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "4"
+        },
+        "rushing_yards": {
+          "null": 0,
+          "zero": 17137,
+          "negative": 157,
+          "nonintegral": 0,
+          "min": "-34",
+          "max": "244"
+        },
+        "carries": {
+          "null": 0,
+          "zero": 17067,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "36"
+        },
+        "rushing_tds": {
+          "null": 0,
+          "zero": 18997,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "4"
+        },
+        "receiving_yards": {
+          "null": 0,
+          "zero": 15405,
+          "negative": 73,
+          "nonintegral": 0,
+          "min": "-10",
+          "max": "225"
+        },
+        "receptions": {
+          "null": 0,
+          "zero": 15363,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "16"
+        },
+        "targets": {
+          "null": 0,
+          "zero": 14889,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "23"
+        },
+        "receiving_tds": {
+          "null": 0,
+          "zero": 18659,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "3"
+        }
+      },
+      "missing_other_fields": {
+        "player_name": 22,
+        "player_display_name": 22,
+        "position": 22,
+        "game_id": 0,
+        "team": 0,
+        "opponent_team": 0,
+        "passing_epa": 18731,
+        "passing_cpoe": 18745,
+        "target_share": 0,
+        "wopr": 0
+      },
+      "schedule_reported_score_games": 285,
+      "schedule_scored_games_without_stats": []
+    },
+    "2026": {
+      "rows": 10446,
+      "columns": 150,
+      "nonblank_players": 1806,
+      "blank_player_rows": 10,
+      "malformed_nonblank_ids": 0,
+      "dup_player_game": 0,
+      "dup_player_week": 0,
+      "stages": {
+        "REG": 10446
+      },
+      "games": 150,
+      "game_context_bad": 0,
+      "bad_examples": [],
+      "registry_missing_rows": 0,
+      "registry_ambiguous_rows": 0,
+      "multi_team_players": 23,
+      "trade_examples": [
+        {
+          "id": "00-0029604",
+          "names": [
+            "Kirk Cousins"
+          ],
+          "teams": [
+            "LV",
+            "MIN"
+          ]
+        },
+        {
+          "id": "00-0030279",
+          "names": [
+            "Keenan Allen"
+          ],
+          "teams": [
+            "IND",
+            "SF"
+          ]
+        },
+        {
+          "id": "00-0032378",
+          "names": [
+            "DeForest Buckner"
+          ],
+          "teams": [
+            "IND",
+            "SF"
+          ]
+        }
+      ],
+      "zero_all_12_known_id_rows": 7501,
+      "stat_fields": {
+        "passing_yards": {
+          "null": 0,
+          "zero": 10110,
+          "negative": 1,
+          "nonintegral": 0,
+          "min": "-3",
+          "max": "462"
+        },
+        "attempts": {
+          "null": 0,
+          "zero": 10097,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "56"
+        },
+        "completions": {
+          "null": 0,
+          "zero": 10107,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "40"
+        },
+        "passing_tds": {
+          "null": 0,
+          "zero": 10205,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "5"
+        },
+        "passing_interceptions": {
+          "null": 0,
+          "zero": 10279,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "4"
+        },
+        "rushing_yards": {
+          "null": 0,
+          "zero": 9279,
+          "negative": 62,
+          "nonintegral": 0,
+          "min": "-11",
+          "max": "194"
+        },
+        "carries": {
+          "null": 0,
+          "zero": 9244,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "31"
+        },
+        "rushing_tds": {
+          "null": 0,
+          "zero": 10208,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "3"
+        },
+        "receiving_yards": {
+          "null": 0,
+          "zero": 8336,
+          "negative": 43,
+          "nonintegral": 0,
+          "min": "-10",
+          "max": "231"
+        },
+        "receptions": {
+          "null": 0,
+          "zero": 8321,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "17"
+        },
+        "targets": {
+          "null": 0,
+          "zero": 8049,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "24"
+        },
+        "receiving_tds": {
+          "null": 0,
+          "zero": 10044,
+          "negative": 0,
+          "nonintegral": 0,
+          "min": "0",
+          "max": "3"
+        }
+      },
+      "missing_other_fields": {
+        "player_name": 10,
+        "player_display_name": 10,
+        "position": 10,
+        "game_id": 0,
+        "team": 0,
+        "opponent_team": 0,
+        "passing_epa": 10096,
+        "passing_cpoe": 10099,
+        "target_share": 0,
+        "wopr": 0
+      },
+      "schedule_reported_score_games": 150,
+      "schedule_scored_games_without_stats": []
+    }
+  },
+  "registry": {
+    "rows": 24869,
+    "blank_gsis": 0,
+    "duplicate_nonblank_gsis": 0,
+    "ambiguous_pfr": 0
+  },
+  "snaps_2024": {
+    "rows": 26615,
+    "games": 285,
+    "ambiguous_pfr_rows": 0,
+    "unmapped_pfr_rows": 42,
+    "positive_snaps_mapped": 26572,
+    "zero_total_snaps_mapped": 1,
+    "positive_snap_rows_missing_stats_in_common_games": 7625,
+    "missing_by_position": {
+      "G": 1298,
+      "C": 708,
+      "FB": 66,
+      "DT": 286,
+      "LB": 830,
+      "DE": 337,
+      "CB": 594,
+      "FS": 239,
+      "LS": 504,
+      "T": 1376,
+      "TE": 506,
+      "WR": 358,
+      "SS": 219,
+      "RB": 176,
+      "NT": 82,
+      "DB": 15,
+      "QB": 20,
+      "P": 11
+    },
+    "examples": [
+      {
+        "game_id": "2024_01_ARI_BUF",
+        "player": "Tip Reiman",
+        "pfr_player_id": "ReimTi00",
+        "position": "TE",
+        "team": "ARI",
+        "offense_snaps": "20",
+        "defense_snaps": "0",
+        "st_snaps": "11",
+        "gsis_id": "00-0039737"
+      },
+      {
+        "game_id": "2024_01_ARI_BUF",
+        "player": "Zach Pascal",
+        "pfr_player_id": "PascZa00",
+        "position": "WR",
+        "team": "ARI",
+        "offense_snaps": "4",
+        "defense_snaps": "0",
+        "st_snaps": "17",
+        "gsis_id": "00-0033251"
+      },
+      {
+        "game_id": "2024_01_ARI_BUF",
+        "player": "Chris Moore",
+        "pfr_player_id": "MoorCh00",
+        "position": "WR",
+        "team": "ARI",
+        "offense_snaps": "1",
+        "defense_snaps": "0",
+        "st_snaps": "0",
+        "gsis_id": "00-0032398"
+      },
+      {
+        "game_id": "2024_01_BAL_KC",
+        "player": "Jared Wiley",
+        "pfr_player_id": "WileJa00",
+        "position": "TE",
+        "team": "KC",
+        "offense_snaps": "11",
+        "defense_snaps": "0",
+        "st_snaps": "0",
+        "gsis_id": "00-0039824"
+      },
+      {
+        "game_id": "2024_01_BAL_KC",
+        "player": "Skyy Moore",
+        "pfr_player_id": "MoorSk01",
+        "position": "WR",
+        "team": "KC",
+        "offense_snaps": "10",
+        "defense_snaps": "0",
+        "st_snaps": "0",
+        "gsis_id": "00-0038090"
+      },
+      {
+        "game_id": "2024_01_BAL_KC",
+        "player": "Tylan Wallace",
+        "pfr_player_id": "WallTy00",
+        "position": "WR",
+        "team": "BAL",
+        "offense_snaps": "9",
+        "defense_snaps": "0",
+        "st_snaps": "14",
+        "gsis_id": "00-0036630"
+      }
+    ]
+  },
+  "snaps_2026": {
+    "rows": 14004,
+    "games": 150,
+    "ambiguous_pfr_rows": 0,
+    "unmapped_pfr_rows": 25,
+    "positive_snaps_mapped": 13978,
+    "zero_total_snaps_mapped": 1,
+    "positive_snap_rows_missing_stats_in_common_games": 3568,
+    "missing_by_position": {
+      "G": 468,
+      "T": 512,
+      "WR": 136,
+      "RB": 63,
+      "DL": 104,
+      "CB": 221,
+      "S": 147,
+      "LB": 305,
+      "LS": 263,
+      "OL": 481,
+      "TE": 276,
+      "C": 280,
+      "DB": 47,
+      "DT": 91,
+      "DE": 93,
+      "NT": 10,
+      "FB": 55,
+      "QB": 11,
+      "P": 3,
+      "HB": 2
+    },
+    "examples": [
+      {
+        "game_id": "2026_01_ARI_LAC",
+        "player": "Brenen Thompson",
+        "pfr_player_id": "ThomBr07",
+        "position": "WR",
+        "team": "LAC",
+        "offense_snaps": "10",
+        "defense_snaps": "0",
+        "st_snaps": "0",
+        "gsis_id": "00-0041550"
+      },
+      {
+        "game_id": "2026_01_ARI_LAC",
+        "player": "Kimani Vidal",
+        "pfr_player_id": "VidaKi00",
+        "position": "RB",
+        "team": "LAC",
+        "offense_snaps": "4",
+        "defense_snaps": "0",
+        "st_snaps": "1",
+        "gsis_id": "00-0039391"
+      },
+      {
+        "game_id": "2026_01_ARI_LAC",
+        "player": "KeAndre Lambert-Smith",
+        "pfr_player_id": "LambKe01",
+        "position": "WR",
+        "team": "LAC",
+        "offense_snaps": "0",
+        "defense_snaps": "0",
+        "st_snaps": "2",
+        "gsis_id": "00-0040184"
+      },
+      {
+        "game_id": "2026_01_ARI_LAC",
+        "player": "Elijah Higgins",
+        "pfr_player_id": "HiggEl00",
+        "position": "TE",
+        "team": "ARI",
+        "offense_snaps": "20",
+        "defense_snaps": "0",
+        "st_snaps": "6",
+        "gsis_id": "00-0039041"
+      },
+      {
+        "game_id": "2026_01_ARI_LAC",
+        "player": "Jalen Brooks",
+        "pfr_player_id": "BrooJa03",
+        "position": "WR",
+        "team": "ARI",
+        "offense_snaps": "4",
+        "defense_snaps": "0",
+        "st_snaps": "3",
+        "gsis_id": "00-0038640"
+      },
+      {
+        "game_id": "2026_01_ARI_LAC",
+        "player": "Zonovan Knight",
+        "pfr_player_id": "KnigZo00",
+        "position": "RB",
+        "team": "ARI",
+        "offense_snaps": "3",
+        "defense_snaps": "0",
+        "st_snaps": "3",
+        "gsis_id": "00-0037157"
+      }
+    ]
+  },
+  "rosters_2026": {
+    "rows": 26649,
+    "weeks": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "status": {
+      "ACT": 15778,
+      "CUT": 657,
+      "DEV": 5059,
+      "INA": 1884,
+      "RET": 234,
+      "RES": 3003,
+      "EXE": 29,
+      "TRC": 2,
+      "TRD": 1,
+      "TRT": 2
+    },
+    "missing_gsis": 12,
+    "dup_player_week_team": 0,
+    "ina_positive_snap_count": 0,
+    "ina_positive_snap_examples": [],
+    "act_no_snap_in_covered_teamweek": 436,
+    "act_no_snap_examples": [
+      [
+        "Joe Flacco",
+        "CIN",
+        "9"
+      ],
+      [
+        "Joe Flacco",
+        "CIN",
+        "5"
+      ],
+      [
+        "Joe Flacco",
+        "CIN",
+        "2"
+      ]
+    ],
+    "stats_rows_without_weekly_roster": 0,
+    "stats_team_mismatch_rows": 0
+  },
+  "id_cross_season": {
+    "2024-2025": 1539,
+    "2025-2026": 1446,
+    "2024-2026": 1191
+  },
+  "release": {
+    "id": 236670328,
+    "published_at": "2025-07-31T18:47:44Z",
+    "weekly_csv_seasons": [
+      1999,
+      2000,
+      2001,
+      2002,
+      2003,
+      2004,
+      2005,
+      2006,
+      2007,
+      2008,
+      2009,
+      2010,
+      2011,
+      2012,
+      2013,
+      2014,
+      2015,
+      2016,
+      2017,
+      2018,
+      2019,
+      2020,
+      2021,
+      2022,
+      2023,
+      2024,
+      2025,
+      2026
+    ]
+  },
+  "audit_completed_at_utc": "2026-11-18T01:32:11.052828+00:00",
+  "method": "Research-only stdlib csv/Decimal/Counter analysis; no database access. Numeric null tokens: empty, NA, NaN, nan, null, NULL. Snap joins: unique players.pfr_id -> gsis_id, then (gsis_id, game_id, team). Game reconciliation against freshly downloaded official games.csv, not accepted PostgreSQL."
+}
