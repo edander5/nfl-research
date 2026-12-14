@@ -12,7 +12,7 @@ import { detail, emptyRankings, game, noMarkets, noTeamLogs, noTrends, noGameRes
 
 // Synthetic API averages deliberately differ by team, metric and selected window.
 function fixture(url: string): TeamTrendsResponse {
-  const value = noTrends(url), size = value.data.requested_game_count;
+  const value = noTrends(url), size = value.data.requested_game_count ?? 12;
   const offset = value.data.team.id === game().away_team.id ? 200 : 100;
   const aggregate = (average: number): MetricAggregate => ({total:average*size,average,games_with_values:size});
   value.data.eligible_game_count = size;
@@ -45,7 +45,6 @@ function open(data=game(), full=false) {
   return client;
 }
 const section = () => screen.getByRole('region',{name:'Team Performance Trends'});
-const status = (name='Synthetic Away') => within(section()).getByRole('article',{name:`${name} trend status`});
 const table = () => within(section()).getByRole('table');
 const rows = () => within(table()).getAllByRole('row').slice(1);
 const selectWindow = (window: TrendWindow) => fireEvent.change(screen.getByLabelText('Trends window'),{target:{value:window}});
@@ -54,10 +53,16 @@ afterEach(() => { document.documentElement.classList.remove('dark'); localStorag
 it('defaults to L5 and pairs all six API metrics for both teams without calculating averages', async () => {
   const fetcher=mock();open(); await screen.findByRole('table');
   expect(screen.getByLabelText('Trends window')).toHaveValue('L5');
+  expect(within(section()).getAllByRole('option').map(option => option.textContent)).toEqual([
+    'Last 3 Games', 'Last 5 Games', 'Last 10 Games', 'All Season Games',
+  ]);
+  expect(within(section()).queryByRole('article')).not.toBeInTheDocument();
+  expect(within(table()).getAllByRole('columnheader').map(header => header.textContent)).toEqual(['Offense', 'Opposing defense']);
   expect(rows()).toHaveLength(6);
   const expected = [[205,104],[202,105],[203,106],[105,204],[102,205],[103,206]];
   rows().forEach((row,index) => {
     const cells=within(row).getAllByRole('cell');
+    expect(cells).toHaveLength(2);
     cells.forEach((cell,side) => expect(cell).toHaveTextContent(expected[index][side].toFixed(1)));
     cells.forEach((cell, side) => {
       expect(cell).toHaveTextContent('5 of 5 games');
@@ -69,7 +74,6 @@ it('defaults to L5 and pairs all six API metrics for both teams without calculat
   expect(within(table()).getAllByText('Net passing yards allowed per game')).toHaveLength(2);
   expect(within(table()).getAllByText('Points scored per game · source-reported')).toHaveLength(2);
   expect(within(table()).getAllByText('Points allowed per game · source-reported')).toHaveLength(2);
-  expect(within(status()).getByText('Last 5 Games (5 available)')).toBeInTheDocument();
   expect(fetcher).toHaveBeenCalledTimes(2);
   for (const [path,init] of fetcher.mock.calls) {
     const url=new URL(path,'http://synthetic.invalid');
@@ -78,17 +82,21 @@ it('defaults to L5 and pairs all six API metrics for both teams without calculat
   }
 });
 
-it('switches L3/L5/L10 for both teams without replacing the section or reloading the page', async () => {
+it('switches all four windows for both teams and displays uncapped season counts', async () => {
   const fetcher=mock();open(); await screen.findByRole('table');
   const original=section();
-  for (const window of ['L3','L10','L5'] as const) {
+  for (const [window, label, count] of [
+    ['L3', 'Last 3 Games', 3], ['L10', 'Last 10 Games', 10],
+    ['SEASON', 'All Season Games', 12], ['L5', 'Last 5 Games', 5],
+  ] as const) {
     selectWindow(window);
-    await waitFor(() => expect(within(status()).getByText(`Last ${window.slice(1)} Games (${window.slice(1)} available)`)).toBeInTheDocument());
-    expect(within(status('Synthetic Home')).getByText(`Last ${window.slice(1)} Games (${window.slice(1)} available)`)).toBeInTheDocument();
+    const selected = await within(section()).findByRole('table', { name: new RegExp(label) });
+    await waitFor(() => expect(within(selected).getAllByText(`${count} of ${count} games`)).toHaveLength(12));
     expect(section()).toBe(original);
   }
   expect(fetcher.mock.calls.filter(([url]) => url.includes('window=L3'))).toHaveLength(2);
   expect(fetcher.mock.calls.filter(([url]) => url.includes('window=L10'))).toHaveLength(2);
+  expect(fetcher.mock.calls.filter(([url]) => url.includes(`window=SEASON&matchup_id=${game().id}`))).toHaveLength(2);
 });
 
 it('shows actual window counts, each metric count, nulls, zeroes and negative values', async () => {
@@ -104,21 +112,18 @@ it('shows actual window counts, each metric count, nulls, zeroes and negative va
     return json(value);
   });
   open();await screen.findByRole('table');
-  expect(within(status()).getByText('Last 5 Games (4 available)')).toBeInTheDocument();
-  expect(within(status()).getByText(/Partial coverage/)).toBeInTheDocument();
   expect(within(rows()[0]).getByText('-2.0')).toBeInTheDocument();
   expect(within(rows()[0]).getByText('2 of 4 games · Partial metric sample')).toBeInTheDocument();
   expect(within(rows()[1]).getByText('0.0')).toBeInTheDocument();
   expect(within(rows()[2]).getByLabelText('Statistic unavailable')).toHaveTextContent('—');
   expect(within(rows()[2]).getByText('0 of 4 games · Partial metric sample')).toBeInTheDocument();
-  expect(within(status()).getByText(/1 game excluded for unknown kickoff/)).toBeInTheDocument();
+  expect(within(section()).getAllByText(/1 excluded for unknown kickoff · 2 without accepted stats/)).toHaveLength(2);
 });
 
 it('renders the available team while the other is loading', async () => {
   mock(url => url.includes(game().away_team.id) ? new Promise<Response>(() => {}) : json(fixture(url)));
   open();await screen.findByRole('table');
-  expect(within(status()).getByRole('status')).toHaveTextContent('Loading BBB trends…');
-  expect(within(status('Synthetic Home')).getByText('Last 5 Games (5 available)')).toBeInTheDocument();
+  expect(within(section()).getByRole('status')).toHaveTextContent('Loading BBB trends…');
   expect(within(rows()[0]).getByText('104.0')).toBeInTheDocument();
 });
 
@@ -126,41 +131,44 @@ it('isolates team errors and retries only the failed team', async () => {
   let fail=true;
   const fetcher=mock(url => fail && url.includes(game().away_team.id) ? json({},503) : json(fixture(url)));
   open();await screen.findByRole('table');
-  expect(within(status()).getByRole('alert')).toHaveTextContent('BBB trends could not be loaded.');
+  expect(await within(section()).findByRole('alert')).toHaveTextContent('BBB: Trends unavailable.');
   expect(within(rows()[0]).getByText('104.0')).toBeInTheDocument();
-  fail=false;fireEvent.click(within(status()).getByRole('button',{name:'Retry BBB trends'}));
-  await within(status()).findByText('Last 5 Games (5 available)');
+  fail=false;fireEvent.click(within(section()).getByRole('button',{name:'Retry BBB trends'}));
+  await within(rows()[0]).findByText('205.0');
   expect(fetcher.mock.calls.filter(([url]) => url.includes(game().home_team.id))).toHaveLength(1);
   expect(fetcher.mock.calls.filter(([url]) => url.includes(game().away_team.id))).toHaveLength(2);
 });
 
 it('preserves cached data with a clear warning when reloading the same window fails', async () => {
   let fail=false;
-  mock(url => fail ? json({},503) : json(fixture(url)));open();await screen.findByRole('table');
-  fail=true;fireEvent.click(within(status()).getByRole('button',{name:'Refresh BBB trends'}));
-  expect(await within(status()).findByRole('alert')).toHaveTextContent('showing previously loaded trends');
+  mock(url => fail ? json({},503) : json(fixture(url)));
+  const client = open();
+  await waitFor(() => expect(within(rows()[0]).getByText('205.0')).toBeInTheDocument());
+  fail=true;
+  await client.invalidateQueries({queryKey:['team-trends',game().away_team.id]});
+  expect(await within(section()).findByRole('alert')).toHaveTextContent('BBB: Refresh failed. Showing previous trends.');
   expect(within(rows()[0]).getByText('205.0')).toBeInTheDocument();
-  expect(within(status('Synthetic Home')).queryByRole('alert')).not.toBeInTheDocument();
 });
 
 it('shows no eligible games honestly without a zero-filled comparison', async () => {
   mock(url => json(noTrends(url)));open();
-  await within(status()).findByText('Last 5 Games (0 available)');
-  expect(within(status()).getByText(/No eligible games before this matchup/)).toBeInTheDocument();
+  expect(await within(section()).findAllByText(/No eligible games before this matchup/)).toHaveLength(2);
   expect(within(section()).queryByRole('table')).not.toBeInTheDocument();
   expect(within(section()).queryByText('0.0')).not.toBeInTheDocument();
 });
 
 it('explains unavailable chronology and never falls back to unanchored latest data', async () => {
   const fetcher=mock(url => {
-    const value=noTrends(url);value.meta.unavailable_reason='matchup_kickoff_unknown';value.meta.cutoff_utc=null;
+    const value=noTrends(url);value.meta.unavailable_reason='matchup_kickoff_unknown';value.meta.cutoff_utc=null;value.meta.window_complete=false;
     return json(value);
   });
   open(game({scheduled_kickoff_utc:null}));
-  await within(status()).findByText(/Trends unavailable without a matchup kickoff time/);
+  expect(await within(section()).findAllByText(/Trends unavailable without a matchup kickoff time/)).toHaveLength(2);
+  selectWindow('SEASON');
+  expect(await within(section()).findAllByText(/Trends unavailable without a matchup kickoff time/)).toHaveLength(2);
   expect(within(section()).queryByRole('table')).not.toBeInTheDocument();
   expect(fetcher.mock.calls.every(([url]) => url.includes(`matchup_id=${game().id}`))).toBe(true);
-  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(fetcher).toHaveBeenCalledTimes(4);
 });
 
 it.each([
@@ -183,7 +191,7 @@ it('ignores late old-window responses and cancels superseded requests', async ()
   open();await screen.findByRole('table');selectWindow('L3');
   await waitFor(() => expect(pending).toHaveLength(2));
   expect(within(section()).queryByRole('table')).not.toBeInTheDocument();
-  selectWindow('L10');await within(status()).findByText('Last 10 Games (10 available)');
+  selectWindow('L10');await within(section()).findByRole('table',{name:/Last 10 Games/});
   pending.forEach(item => {expect(item.signal?.aborted).toBe(true);item.resolve(json(fixture(item.url)));});
   await waitFor(() => expect(within(rows()[0]).getByText('210.0')).toBeInTheDocument());
   expect(screen.getByLabelText('Trends window')).toHaveValue('L10');
@@ -196,7 +204,7 @@ it('leaves ranking stage filters, markets, scores, logs and schedule return navi
   expect(screen.getByText('Reported')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Comparison stage'),{target:{value:'COMBINED'}});
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url.includes('/api/team-rankings?season=2026&season_type=COMBINED'))).toBe(true));
-  selectWindow('L3');await within(status()).findByText('Last 3 Games (3 available)');
+  selectWindow('L3');await within(section()).findByRole('table',{name:/Last 3 Games/});
   const requests=fetcher.mock.calls.filter(([url]) => url.includes('/trends?'));
   expect(requests.every(([url]) => new URL(url,'http://synthetic.invalid').searchParams.get('season_type')==='REG')).toBe(true);
   expect(screen.getByRole('link',{name:'← Back to schedule'})).toHaveAttribute('href','/schedule/2026/REG/1');

@@ -48,19 +48,19 @@ export function MatchupComparison({ game }: { game: Game }) {
         <p>Data via <a className="text-link" href="https://github.com/nflverse/nflverse-data" target="_blank" rel="noreferrer">nflverse / nflfastR</a> · <a className="text-link" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></p>
 </details>
         {!query.data.data.some(category => category.teams.some(row => row.team.id === game.away_team.id || row.team.id === game.home_team.id)) ? <Empty title="No matchup ranking records available"><p>Neither team has ranking records for this selection.</p></Empty> : <div className="research-table-wrap comparison-table-wrap" role="region" aria-label="Matchup rankings comparison" tabIndex={0}>
-          <table className="research-table comparison-table"><caption>{game.season} · {stageLabels[stage]} · League ranks</caption><thead><tr><th scope="col">Matchup</th><th scope="col">Offense</th><th scope="col">Opposing defense</th></tr></thead>
+          <table className="research-table comparison-table"><caption>{game.season} · {stageLabels[stage]} · League ranks</caption><thead><tr><th scope="col">Offense</th><th scope="col">Opposing defense</th></tr></thead>
           <tbody>{([
             [game.away_team, game.home_team, 'passing_offense', 'passing_defense'],
             [game.away_team, game.home_team, 'rushing_offense', 'rushing_defense'],
             [game.home_team, game.away_team, 'passing_offense', 'passing_defense'],
             [game.home_team, game.away_team, 'rushing_offense', 'rushing_defense'],
-          ] as const).map(([offense, defense, offenseCategory, defenseCategory], index) => {
+          ] as const).map(([offense, defense, offenseCategory, defenseCategory]) => {
             const metric = (team: typeof offense, category: Category) => <>
               <Link to={teamLink(team.id)}><TeamLogo team={team} label="logo"/></Link>
               <small className="cell-note">{categories[category].label}</small>
               <TeamMetric row={query.data.data.find(item => item.category === category)?.teams.find(row => row.team.id === team.id)} />
             </>;
-            return <tr key={index}><th scope="row"><TeamLogo team={offense} label="logo"/> {offenseCategory === 'passing_offense' ? 'passing' : 'rushing'} offense vs. <TeamLogo team={defense} label="logo"/> defense</th><td>{metric(offense, offenseCategory)}</td><td>{metric(defense, defenseCategory)}</td></tr>;
+            return <tr key={`${offense.id}-${offenseCategory}`}><td>{metric(offense, offenseCategory)}</td><td>{metric(defense, defenseCategory)}</td></tr>;
           })}</tbody></table>
         </div>}
         <button className="button secondary" disabled={query.isFetching} onClick={() => void query.refetch()}>{query.isFetching ? 'Checking comparison…' : 'Refresh comparison'}</button>

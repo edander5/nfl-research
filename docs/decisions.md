@@ -567,3 +567,19 @@ ranks and use team logos with accessible names beside the metric labels.
 Show one team game log per tab with every accepted game from the matchup's
 season and stage, newest first. Remove the three summary cards above the
 League Schedule controls.
+
+### Game Preview summaries and season trends — December 14, 2026
+
+Summarize the active team's displayed log using its existing provisional market
+results. Count pushes in the spread and total denominators and exclude missing
+lines and undetermined outcomes. Use recorded yardage for the averages and highs,
+including zero and passing yards net of sacks. Show opponent nicknames beside
+the existing logos and home/away markers in game links.
+
+Use two equal columns for the ranks and trends comparisons. Keep Last 5 Games
+as the default and add All Season Games through the read-only trends endpoint.
+`SEASON` uses a null requested count and includes every eligible accepted game
+in the selected season and stage. In Game Preview the sample excludes the
+selected matchup and all kickoffs at or after it. An unknown matchup kickoff
+makes trends unavailable. [Trends API](team-performance-trends.md) ·
+[Game Preview trends](team-performance-trends-ui.md).

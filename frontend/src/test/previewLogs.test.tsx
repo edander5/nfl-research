@@ -55,6 +55,8 @@ function open(away = [entry(1),entry(3),entry(2)], home = [entry(4,matchup.home_
 }
 const card = (name='Synthetic Away') => screen.getByRole('article',{name:`${name} game log`});
 const dataRows = (name='Synthetic Away') => within(card(name)).getAllByRole('row').slice(1);
+const summary = () => screen.getByRole('region', { name: 'Game log summary' });
+const summaryValue = (label: string) => within(summary()).getByText(label).nextElementSibling;
 
 it('displays one log at a time and switches teams with mouse and keyboard', async () => {
   const fetcher = open();
@@ -66,7 +68,7 @@ it('displays one log at a time and switches teams with mouse and keyboard', asyn
   expect(screen.getAllByRole('article')).toHaveLength(1);
   expect(screen.getByText('2026 · Regular season')).toBeInTheDocument();
   expect(within(card()).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['WK','OPP','SCORE','SPREAD','TOTAL','PASS','RUSH']);
-  expect(within(card()).getByRole('region')).toHaveAttribute('tabindex', '0');
+  expect(within(card()).getByRole('region', {name:'Synthetic Away game log table'})).toHaveAttribute('tabindex', '0');
   expect(fetcher.mock.calls.some(([url]) => url.includes(matchup.home_team.id))).toBe(false);
   fireEvent.click(home);
   await screen.findByRole('table', { name: /Synthetic Home/ });
@@ -102,6 +104,67 @@ it('displays API results without recalculating, including green win, red loss an
   expect(screen.getByLabelText('Provisional LOSS').parentElement).toHaveClass('log-result-loss');
   expect(screen.getAllByLabelText('Provisional Under WIN').length).toBeGreaterThan(0);
   expect(screen.getByText(/results are provisional comparisons/)).toBeInTheDocument();
+});
+it('summarizes only graded market results and recorded yardage for the selected team', async () => {
+  const away = Array.from({length:6}, (_, index) => entry(index + 1));
+  away[0].net_passing_yards = 240; away[0].rushing_yards = 80;
+  away[1].net_passing_yards = 0; away[1].rushing_yards = 0;
+  away[2].net_passing_yards = -30; away[2].rushing_yards = null;
+  for (const row of away.slice(3)) {
+    row.net_passing_yards = null;
+    row.rushing_yards = null;
+  }
+  const home = entry(7, matchup.home_team, 'HOME');
+  home.net_passing_yards = null;
+  home.rushing_yards = 125;
+  open(away, [home], url => {
+    const row = away.find(row => url === `/api/games/${row.game_id}/markets`);
+    if (!row) return undefined;
+    if (row.week === 6) return json(noMarkets(game({id:row.game_id})));
+    const response = reference(row, row.week === 1 ? 'WIN' : row.week === 2 ? 'LOSS' :
+      row.week === 3 ? 'PUSH' : row.week === 4 ? 'UNDETERMINED' : 'WIN');
+    const [spread, over, under] = response.data.references[0].sides;
+    if (row.week === 1) { over.result = 'WIN'; under.result = 'LOSS'; }
+    if (row.week === 3) over.result = under.result = 'PUSH';
+    if (row.week === 4) over.result = under.result = 'UNDETERMINED';
+    if (row.week === 5) spread.line = over.line = under.line = null;
+    return json(response);
+  });
+  const table = await screen.findByRole('table', {name:/Synthetic Away/});
+  await within(summary()).findByText(/Provisional market counts/);
+  expect(summary().compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(summaryValue('Spreads covered')).toHaveTextContent(/^1 \/ 3$/);
+  expect(summaryValue('Overs hit')).toHaveTextContent(/^1 \/ 3$/);
+  expect(summaryValue('Unders hit')).toHaveTextContent(/^1 \/ 3$/);
+  expect(summaryValue('Average passing yards')).toHaveTextContent(/^70\.0$/);
+  expect(summaryValue('Average rushing yards')).toHaveTextContent(/^40\.0$/);
+  expect(summaryValue('Most passing yards')).toHaveTextContent(/^240$/);
+  expect(summaryValue('Most rushing yards')).toHaveTextContent(/^80$/);
+
+  fireEvent.click(screen.getByRole('tab',{name:'Synthetic Home'}));
+  await screen.findByRole('table',{name:/Synthetic Home/});
+  await within(summary()).findByText(/Provisional market counts/);
+  expect(summaryValue('Spreads covered')).toHaveTextContent(/^1 \/ 1$/);
+  expect(summaryValue('Overs hit')).toHaveTextContent(/^0 \/ 1$/);
+  expect(summaryValue('Unders hit')).toHaveTextContent(/^1 \/ 1$/);
+  expect(summaryValue('Average passing yards')).toHaveTextContent('—');
+  expect(summaryValue('Most passing yards')).toHaveTextContent('—');
+  expect(summaryValue('Average rushing yards')).toHaveTextContent(/^125\.0$/);
+  expect(summaryValue('Most rushing yards')).toHaveTextContent(/^125$/);
+});
+it('shows opponent nicknames with their logos, venue markers and game links', async () => {
+  const away = entry(3);
+  const home = entry(2, matchup.home_team, 'HOME');
+  away.opponent = home.opponent = {id:'synthetic-houston',code:'HOU',name:'Houston Texans'};
+  open([away], [home]);
+  const table = await screen.findByRole('table', {name:/Synthetic Away/});
+  const visit = within(table).getByRole('link', {name:'@ Texans'});
+  expect(visit).toHaveAttribute('href', `/games/${away.game_id}`);
+  expect(visit.querySelector('img')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', {name:'Synthetic Home'}));
+  const host = await screen.findByRole('link', {name:'vs Texans'});
+  expect(host).toHaveAttribute('href', `/games/${home.game_id}`);
+  expect(host.querySelector('img')).toBeInTheDocument();
 });
 it('supports row clicks and keyboard-accessible native preview links', async () => {
   open(); await screen.findByRole('table',{name:/Synthetic Away/});

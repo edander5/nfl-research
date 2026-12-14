@@ -209,15 +209,40 @@ def test_matchup_excludes_itself_same_time_and_later_games(dataset, upcoming):
     assert session.scalar(select(tables[Game].c.status).where(tables[Game].c.id==anchor)) == 'UNKNOWN'
 
 
-def test_unknown_matchup_kickoff_never_falls_back_to_latest(dataset):
+def test_season_window_selects_all_eligible_games_strictly_before_matchup(dataset):
+    session, _, team, _, _, add = dataset
+    earlier = [add(i)[0] for i in range(1, 13)]
+    kickoff = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    matchup, _ = add(13, kickoff=kickoff)
+    add(14, kickoff=kickoff)
+    add(15, kickoff=kickoff + timedelta(days=1))
+    add(16, dated=False)
+    add(1, stage='POST')
+    add(1, season=2025)
+    service = TeamStatsService(TeamStatsRepository(session))
+    filters = TrendFilters(season=2026, season_type='REG', window='SEASON', matchup_id=matchup)
+    result = team_trends(team, filters, service)
+    assert result.model_dump(mode='json')['data']['requested_game_count'] is None
+    assert result.data.window == 'SEASON'
+    assert [game.game_id for game in result.data.games] == list(reversed(earlier))
+    assert result.data.eligible_game_count == result.meta.available_eligible_games == 12
+    assert result.data.offense.net_passing_yards.average == 650
+    assert result.meta.excluded_at_or_after_matchup_games == 3
+    assert result.meta.excluded_unknown_kickoff_games == 1
+    assert result.meta.window_complete
+
+
+@pytest.mark.parametrize('window', ['L5', 'SEASON'])
+def test_unknown_matchup_kickoff_never_falls_back_to_latest(dataset, window):
     *_, add = dataset
     add(1)
     matchup, _ = add(2, dated=False)
-    result = trends(dataset, matchup_id=matchup)
+    result = trends(dataset, window=window, matchup_id=matchup)
     assert result.data.eligible_game_count == 0 and result.data.games == []
     assert result.data.offense.net_passing_yards.average is None
     assert result.meta.unavailable_reason == 'matchup_kickoff_unknown'
     assert result.meta.cutoff_utc is None
+    assert not result.meta.window_complete
 
 
 def test_first_matchup_has_no_history_and_unknown_team_game_context(dataset):

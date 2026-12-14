@@ -40,14 +40,14 @@ export interface TeamGamesResponse {
   meta: StatsPolicy & { season: number; season_type: SeasonType; week: number | null;
     limit: number; offset: number; total_count: number; returned_count: number };
 }
-export type TrendWindow = 'L3' | 'L5' | 'L10';
+export type TrendWindow = 'L3' | 'L5' | 'L10' | 'SEASON';
 export interface MetricAggregate {
   total: number | null; average: number | null; games_with_values: number;
 }
 export interface TeamTrendsResponse {
   data: {
     team: TeamView; season: number; season_type: SeasonType; window: TrendWindow;
-    requested_game_count: number; eligible_game_count: number;
+    requested_game_count: number | null; eligible_game_count: number;
     offense: { net_passing_yards: MetricAggregate; rushing_yards: MetricAggregate; reported_points_scored: MetricAggregate };
     defense: { net_passing_yards_allowed: MetricAggregate; rushing_yards_allowed: MetricAggregate; reported_points_allowed: MetricAggregate };
     games: TeamGameStats[];
@@ -79,13 +79,14 @@ export const research = {
     })}`, signal);
     const data = result?.data, meta = result?.meta;
     const count = data?.eligible_game_count;
-    const size = Number(window.slice(1));
+    const size = window === 'SEASON' ? null : Number(window.slice(1));
     const integer = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
     const aggregate = (metric: MetricAggregate | undefined) => metric && integer(metric.games_with_values) &&
       metric.games_with_values <= count &&
       (metric.games_with_values === 0 ? metric.average === null : typeof metric.average === 'number' && Number.isFinite(metric.average));
     if (data?.team?.id !== id || data.season !== season || data.season_type !== stage || data.window !== window ||
-        data.requested_game_count !== size || !integer(count) || count > size ||
+        data.requested_game_count !== size || !integer(count) ||
+        (size === null ? count !== meta?.available_eligible_games : count > size) ||
         meta?.matchup_id !== matchup || meta.selection_mode !== 'before_matchup' ||
         meta.completion_before_cutoff_verified !== false ||
         ![null, 'matchup_kickoff_unknown'].includes(meta.unavailable_reason) ||

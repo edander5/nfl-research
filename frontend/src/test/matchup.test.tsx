@@ -55,8 +55,10 @@ describe('Game Preview season comparison', () => {
     const fetcher = mock(); open(); await screen.findByRole('table');
     const rows = within(table()).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(4);
+    expect(within(table()).getAllByRole('columnheader').map(header => header.textContent)).toEqual(['Offense', 'Opposing defense']);
     rows.forEach((row, index) => {
       const cells = within(row).getAllByRole('cell');
+      expect(cells).toHaveLength(2);
       expect(cells[0]).toHaveTextContent(`#${[1, 2, 4, 5][index]}`);
       expect(cells[1]).toHaveTextContent(`#${[6, 7, 3, 4][index]}`);
       expect(cells[0]).toHaveTextContent(['Passing Offense', 'Rushing Offense', 'Passing Offense', 'Rushing Offense'][index]);

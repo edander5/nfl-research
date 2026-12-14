@@ -1,7 +1,9 @@
 # Task 023 — NFL team performance trends API
 
-Task 024 now adds the separately approved [Game Preview trends UI](team-performance-trends-ui.md).
-The backend contract and historical Task 023 validation below are unchanged.
+Task 024 added the [Game Preview trends UI](team-performance-trends-ui.md).
+The December 14, 2026 Game Preview update adds the uncapped `SEASON`
+window to the read-only endpoint. The verification record below describes
+the original Task 023 implementation.
 
 Owner-approved backend-only implementation, 2026-11-17. Extends the existing team-statistics router/repository/service/schema layers. No frontend, schema, migration, permissions, ingestion, external source, dependency, accepted NFL data, Compose or deployment changes.
 
@@ -16,7 +18,7 @@ Task 023 explicitly extends the Task 022 proposal: six metrics (including report
 | `team_id` | Canonical team UUID |
 | `season` | Required integer, 2024–2026 |
 | `season_type` | Required `REG` or `POST`; no implicit combined stage |
-| `window` | `L3`, `L5` (default) or `L10` |
+| `window` | `L3`, `L5` (default), `L10` or `SEASON` (all eligible games) |
 | `matchup_id` | Optional canonical game UUID involving this team and matching requested season/stage |
 
 Returns the existing typed `{data, meta}` envelope. Team not found => 404 `TEAM_NOT_FOUND`; missing/non-nflverse matchup => 404 `GAME_NOT_FOUND`; team/season/stage mismatch => 422 `VALIDATION_ERROR`. Invalid/unknown/duplicate query parameters and malformed UUIDs => 422; mutation methods => 405; SQLAlchemy database errors => sanitized 503. No arbitrary cutoff timestamp, pagination or provider-ID aliases are accepted.
@@ -26,16 +28,16 @@ Without matchup context, select latest accepted **dated** games in that season/s
 ## Calculation and eligibility
 
 1. Reuse `accepted_query()` and existing `net_pass_negative_sacks_v1`. A row contributes only through the current accepted pair pointer, source/provider/definition constraints and a reciprocal opponent row from the **same pair and game**. Never-accepted, superseded or incomplete reciprocal pairs cannot enter the sample.
-2. Require known kickoff so chronology is supportable. Sort kickoff descending, then source game ID and canonical UUID descending for deterministic ties. Take at most N rows **before** averaging; return the selected games newest first, their source hashes/IDs, accepted pair and generation. No cross-season carryover, REG/POST merge or additional FINAL restriction is introduced.
+2. Require a known kickoff and sort by kickoff, source game ID and canonical UUID in descending order. Select up to N rows for the three recent-game windows and all eligible rows for `SEASON` before calculating averages. Return the selected games newest first with their source hashes and IDs, accepted pair and generation. Each selection uses the requested season and stage, with the same acceptance and chronology rules across all four windows.
 3. Offensive metrics: `net_passing_yards`, `rushing_yards`, `reported_points_scored`. Defensive metrics: reciprocal `net_passing_yards_allowed`, `rushing_yards_allowed`, and `reported_points_allowed`. Each uses existing `{total, average, games_with_values}`; AVG/SUM/count ignore nulls per metric. Zero and negative yardage remain values. Missing metrics do not cause older games to be backfilled. An empty metric has null total/average and count zero.
 4. Points come from existing source-reported schedule score projections, oriented to actual HOME/AWAY. They do not become certified final scores. Each returned game retains status/score-finality labels; selected UNKNOWN/unverified-score counts are separate. A verified FINAL row still does not prove its completion time was before a historical anchor.
-5. The whole trend statement sees a single database snapshot for matchup context, accepted rows, selected sample, all six aggregates and coverage. A separate team identity lookup makes **two bounded SQL statements per request**, independent of N/metric count. At most ten game rows are returned; no per-statistic/per-game requests, new raw-column reads, cache service or new index.
+5. The trend statement reads matchup context, acceptance, selection, all six aggregates and coverage in one database snapshot. A separate team identity lookup brings the total to **two SQL statements per request**, independent of the window and metric count. The recent-game windows return up to ten rows, and `SEASON` can return more than ten.
 
 ### Response completeness
 
 | Field | Meaning |
 |---|---|
-| `data.requested_game_count` / `eligible_game_count` | Requested N versus selected accepted dated rows, at most N; fewer games are a valid sample |
+| `data.requested_game_count` / `eligible_game_count` | Requested N (or `null` for `SEASON`) and the number of selected accepted dated rows. `SEASON` selects all rows counted in `meta.available_eligible_games`. |
 | `meta.available_eligible_games` | All accepted dated games satisfying requested season/stage/cutoff, before window limit |
 | `accepted_games_in_season_stage` | All rows supported by accepted reciprocal projection in that season/stage, before date/cutoff exclusions |
 | `excluded_unknown_kickoff_games` | Accepted rows that cannot be ordered by known kickoff |
@@ -44,7 +46,7 @@ Without matchup context, select latest accepted **dated** games in that season/s
 | `scheduled_games_without_accepted_statistics` | That schedule count minus eligible accepted count; can include future schedule slots in unanchored mode, not a claim that all are missing completed games |
 | `selected_unknown_status_games` / `selected_unverified_score_games` | Sample rows retaining UNKNOWN / lacking confirmed-final score evidence |
 | `missing_metric_games` | Selected count minus non-null metric count, separately for each metric |
-| `window_complete` | Exactly N selected games; does not certify schedule/source/finality completeness |
+| `window_complete` | Recent-game windows have exactly N selected games. `SEASON` has all eligible rows, including an empty eligible set. An unknown matchup kickoff makes this field false. Schedule, source and finality completeness are independent. |
 | `selected_metrics_complete` | Nonempty selected sample with all six metrics present; independent of requested window size |
 | `cutoff_utc`, `selection_mode`, `unavailable_reason` | Transparent context and absence reason; no inferred cutoff from week arithmetic |
 | `completion_before_cutoff_verified` | Always false: this API is a current-revision chronological reconstruction |
@@ -55,6 +57,7 @@ For an unknown anchor kickoff, no dated cutoff scope can be formed: eligible/sch
 
 ```text
 GET /api/teams/{team_uuid}/trends?season=2026&season_type=REG&window=L3&matchup_id={game_uuid}
+GET /api/teams/{team_uuid}/trends?season=2026&season_type=REG&window=SEASON&matchup_id={game_uuid}
 ```
 
 **Abridged synthetic response illustration**, not live NFL data. `games`, additional coverage counts and policy strings are omitted here; OpenAPI contains the full `TeamTrendsResponse` contract.

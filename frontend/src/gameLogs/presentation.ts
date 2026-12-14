@@ -29,3 +29,12 @@ export function referenceFor(row: TeamGameStats, response: MarketsResponse | und
   if (response.data.references.length !== 1) return undefined;
   return response.data.references[0];
 }
+
+export function gameLogMarkets(row: TeamGameStats, response: MarketsResponse | undefined) {
+  const sides = referenceFor(row, response)?.sides ?? [];
+  const spread = sides.find(side => side.market === 'SPREAD' && side.side === row.side && side.line !== null);
+  const totals = sides.filter(side => side.market === 'TOTAL' && side.line !== null);
+  // Show the winning total side or one push. Two sides describe a single game.
+  const total = totals.find(side => side.result === 'WIN') ?? totals.find(side => side.result === 'PUSH') ?? totals[0];
+  return { spread, total };
+}

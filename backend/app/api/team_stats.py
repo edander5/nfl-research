@@ -46,7 +46,7 @@ def team_stats(team_id: UUID, filters: Annotated[SeasonFilters, Query()],
 @router.get('/teams/{team_id}/trends', response_model=TeamTrendsResponse)
 def team_trends(team_id: UUID, filters: Annotated[TrendFilters, Query()],
                 service: TeamStatsService = Depends(get_team_stats_service)):
-    """L3/L5/L10 accepted team trends; optional matchup excludes itself and later kickoffs.
+    """L3/L5/L10/SEASON accepted team trends; optional matchup excludes itself and later kickoffs.
 
     Points are source-reported. Chronology does not verify completion before kickoff.
     """

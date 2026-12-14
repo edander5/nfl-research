@@ -131,13 +131,16 @@ class TeamSeasonStatsResponse(BaseModel):
     meta: SummaryMeta
 
 
+TrendWindow = Literal['L3', 'L5', 'L10', 'SEASON']
+
+
 class TrendFilters(SeasonFilters):
-    window: Literal['L3', 'L5', 'L10'] = 'L5'
+    window: TrendWindow = 'L5'
     matchup_id: UUID | None = None
 
     @property
-    def game_limit(self):
-        return int(self.window[1:])
+    def game_limit(self) -> int | None:
+        return None if self.window == 'SEASON' else int(self.window[1:])
 
 
 class OffensiveTrends(BaseModel):
@@ -156,8 +159,8 @@ class TeamTrends(BaseModel):
     team: TeamView
     season: int
     season_type: SeasonType
-    window: Literal['L3', 'L5', 'L10']
-    requested_game_count: int
+    window: TrendWindow
+    requested_game_count: int | None
     eligible_game_count: int
     offense: OffensiveTrends
     defense: DefensiveTrends
@@ -181,7 +184,7 @@ class TrendsMeta(SummaryMeta):
     window_complete: bool
     selected_metrics_complete: bool
     completion_before_cutoff_verified: Literal[False] = False
-    selection_semantics: str = 'Latest N accepted reciprocal team-game rows with known kickoff, ordered kickoff/source ID/UUID descending. With matchup_id, require kickoff strictly before the matchup and exclude the matchup itself. Select games before counting non-null metric values; never backfill individual metrics.'
+    selection_semantics: str = 'Latest N, or all eligible for SEASON, accepted reciprocal team-game rows with known kickoff, ordered kickoff/source ID/UUID descending. With matchup_id, require kickoff strictly before the matchup and exclude the matchup itself. Select games before counting non-null metric values; never backfill individual metrics.'
     cutoff_semantics: str = 'Chronological reconstruction from current accepted revisions, not verified completed-before-kickoff eligibility or statistics as originally published. UNKNOWN status and reported points remain unverified. Missing matchup kickoff returns unavailable trends, never an unfiltered fallback.'
     scheduled_coverage_semantics: str = 'Known-kickoff stored schedule in the requested season/stage and cutoff scope; missing accepted statistics may include future games. Unknown-kickoff games are excluded, not zero-performance games.'
 

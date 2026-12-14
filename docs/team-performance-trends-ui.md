@@ -2,7 +2,18 @@
 
 Owner-approved frontend-only integration of the [Task 023 API](team-performance-trends.md). No backend, statistics, database, ingestion, Docker, dependency or publication changes were made. Task 023 backend changes already present in the working tree were preserved.
 
-## Interface and data integrity
+## Current Game Preview behavior
+
+The December 14, 2026 update gives the Offense and Opposing defense columns equal
+space and keeps team logos, labels, values and metric sample counts in their
+cells. Team loading, empty and retry messages appear inline. One selector
+controls both teams with Last 3 Games, Last 5 Games (default), Last 10 Games and
+All Season Games. The season option uses the matchup's season and stage and
+includes every eligible game strictly before its kickoff. The selected matchup
+is excluded, and trends are unavailable when its kickoff is unknown.
+[API contract](team-performance-trends.md).
+
+## Original Task 024 interface and data integrity
 
 The new section appears after current accepted season rankings and before Team Game Logs. One labeled native select controls both teams: L3 / Last 3 Games, L5 / Last 5 Games (default), L10 / Last 10 Games. The selection is local to this preview and resets to L5 on navigation to a different game. It does not modify URL return navigation or the separate rankings stage selector.
 
