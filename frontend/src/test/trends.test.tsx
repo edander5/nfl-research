@@ -59,7 +59,11 @@ it('defaults to L5 and pairs all six API metrics for both teams without calculat
   rows().forEach((row,index) => {
     const cells=within(row).getAllByRole('cell');
     cells.forEach((cell,side) => expect(cell).toHaveTextContent(expected[index][side].toFixed(1)));
-    cells.forEach(cell => expect(cell).toHaveTextContent('5 of 5 games'));
+    cells.forEach((cell, side) => {
+      expect(cell).toHaveTextContent('5 of 5 games');
+      expect(within(cell).getByRole('img')).toHaveAccessibleName((index < 3) === (side === 0) ? 'Synthetic Away' : 'Synthetic Home');
+      expect(cell).not.toHaveTextContent(/Synthetic Away|Synthetic Home/);
+    });
   });
   expect(within(table()).getAllByText('Net passing yards per game')).toHaveLength(2);
   expect(within(table()).getAllByText('Net passing yards allowed per game')).toHaveLength(2);
@@ -107,7 +111,7 @@ it('shows actual window counts, each metric count, nulls, zeroes and negative va
   expect(within(rows()[1]).getByText('0.0')).toBeInTheDocument();
   expect(within(rows()[2]).getByLabelText('Statistic unavailable')).toHaveTextContent('—');
   expect(within(rows()[2]).getByText('0 of 4 games · Partial metric sample')).toBeInTheDocument();
-  expect(within(status()).getByText(/1 accepted games excluded for unknown kickoff/)).toBeInTheDocument();
+  expect(within(status()).getByText(/1 game excluded for unknown kickoff/)).toBeInTheDocument();
 });
 
 it('renders the available team while the other is loading', async () => {
@@ -153,7 +157,7 @@ it('explains unavailable chronology and never falls back to unanchored latest da
     return json(value);
   });
   open(game({scheduled_kickoff_utc:null}));
-  await within(status()).findByText(/Matchup chronology unavailable/);
+  await within(status()).findByText(/Trends unavailable without a matchup kickoff time/);
   expect(within(section()).queryByRole('table')).not.toBeInTheDocument();
   expect(fetcher.mock.calls.every(([url]) => url.includes(`matchup_id=${game().id}`))).toBe(true);
   expect(fetcher).toHaveBeenCalledTimes(2);
@@ -169,7 +173,7 @@ it.each([
     const query=new URL(path,'http://synthetic.invalid').searchParams;
     return query.get('season')===String(data.season) && query.get('season_type')===data.season_type && query.get('matchup_id')===data.id;
   })).toBe(true);
-  expect(within(section()).getByText(/not independently verified pregame snapshots/)).toBeInTheDocument();
+  expect(within(section()).getByText(/games dated before this matchup’s kickoff/)).toBeInTheDocument();
   expect(within(section()).getByText(/Points are source-reported/)).toBeInTheDocument();
 });
 

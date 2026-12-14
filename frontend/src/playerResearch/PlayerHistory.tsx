@@ -1,4 +1,4 @@
-import { TeamMark } from '../components/TeamMark';
+import { TeamLogo, teamName } from '../components/TeamLogo';
 import { useState } from 'react';
 import type { PlayerGame, PlayerMetric } from '../api/playerGames';
 import { gameDate, playerHistory, resultColors } from './history';
@@ -41,8 +41,8 @@ export function PlayerHistory({ games, metric, label, columns, line }: {
         <tbody>{[...rows.filter(row => gameDate(row.game)).reverse(), ...rows.filter(row => !gameDate(row.game))].map(({ game, result }) =>
           <tr key={game.game_id}>
             <th scope="row">{gameDate(game) ?? 'Date unavailable'}</th>
-            <td>{game.side === 'HOME' ? 'vs' : 'at'} <TeamMark team={game.opponent}/></td>
-            <td><TeamMark team={game.team}/></td>
+            <td>{game.side === 'HOME' ? 'vs' : 'at'} <TeamLogo team={game.opponent}/></td>
+            <td><TeamLogo team={game.team}/></td>
             {orderedColumns.map(([key]) => <td key={key} className={key === metric ? 'font-semibold' : undefined}>{game[key] ?? '—'}</td>)}
             <td className={resultColors[result]}>{result === 'No line' || result === 'Unavailable' ? '—' : result}</td>
           </tr>)}</tbody>
@@ -69,7 +69,7 @@ function PlayerChart({ rows, line, label, source }: {
   const y = (value: number) => 213 - (value - min) / (max - min) * 174;
   const baseline = y(0);
   function details({ game, value, result }: PlayerHistoryRow) {
-    return `${gameDate(game) ?? 'Date unavailable'} · ${game.team.name} ${game.side === 'HOME' ? 'vs' : 'at'} ${game.opponent.name} · ${label}: ${value ?? 'unavailable'} · ${result}`;
+    return `${gameDate(game) ?? 'Date unavailable'} · ${teamName(game.team)} ${game.side === 'HOME' ? 'vs' : 'at'} ${teamName(game.opponent)} · ${label}: ${value ?? 'unavailable'} · ${result}`;
   }
   return <figure className="historical-chart">
     <figcaption>{source} · {label} by game</figcaption>
@@ -97,12 +97,14 @@ function PlayerChart({ rows, line, label, source }: {
             <title>{details(row)}</title>
             <rect x={center - 15} y={top} width={30} height={height} className={value === null ? 'research-missing-bar' : undefined} />
             <text x={center} y={top - 5} textAnchor="middle">{value ?? '—'}</text>
-            <TeamMark team={game.opponent} x={center} y={233}/>
+            <TeamLogo team={game.opponent} x={center} y={233}/>
             <text x={center} y={250} textAnchor="middle">{gameDate(game)?.slice(5) ?? 'Undated'}</text>
           </g>;
         })}
       </svg>
     </div>
-    <p className="research-chart-detail" aria-live="polite">{active ? details(active) : ''}</p>
+    <p className="research-chart-detail" aria-live="polite">{active && <>
+      {gameDate(active.game) ?? 'Date unavailable'} · <TeamLogo team={active.game.team}/> {active.game.side === 'HOME' ? 'vs' : 'at'} <TeamLogo team={active.game.opponent}/> · {label}: {active.value ?? 'unavailable'} · {active.result}
+    </>}</p>
   </figure>;
 }

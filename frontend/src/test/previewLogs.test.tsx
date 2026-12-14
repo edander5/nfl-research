@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { expect, it, vi } from 'vitest';
 import { PreviewTeamLogs } from '../components/PreviewTeamLogs';
@@ -48,7 +48,7 @@ function open(away = [entry(1),entry(3),entry(2)], home = [entry(4,matchup.home_
     return json(reference(row));
   });
   vi.stubGlobal('fetch',fetcher);
-  const client = new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/preview']}><Routes>
     <Route path="/preview" element={<PreviewTeamLogs game={matchup}/>}/><Route path="/games/:gameId" element={<h1>Destination preview</h1>}/>
   </Routes></MemoryRouter></QueryClientProvider>); return fetcher;
@@ -56,14 +56,28 @@ function open(away = [entry(1),entry(3),entry(2)], home = [entry(4,matchup.home_
 const card = (name='Synthetic Away') => screen.getByRole('article',{name:`${name} game log`});
 const dataRows = (name='Synthetic Away') => within(card(name)).getAllByRole('row').slice(1);
 
-it('renders two separate compact cards with badges, season labels and seven columns', async () => {
-  open(); await screen.findByRole('table',{name:/Synthetic Away/});
-  expect(screen.getAllByRole('article')).toHaveLength(2);
-  expect(within(card()).getByRole('heading')).toHaveTextContent('Synthetic Away');
-  expect(within(card()).getByText('2026 · Regular season')).toBeInTheDocument();
-  expect(within(card()).getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(['WK','OPP','SCORE','SPREAD','TOTAL','PASS','RUSH']);
-  expect(screen.getAllByRole('region',{name:/game log table/})).toHaveLength(2);
-  expect(within(card()).getByRole('region')).toHaveAttribute('tabindex','0');
+it('displays one log at a time and switches teams with mouse and keyboard', async () => {
+  const fetcher = open();
+  await screen.findByRole('table', { name: /Synthetic Away/ });
+  const away = screen.getByRole('tab', { name: 'Synthetic Away' });
+  const home = screen.getByRole('tab', { name: 'Synthetic Home' });
+  expect(away).toHaveAttribute('aria-selected', 'true');
+  expect(home).toHaveAttribute('tabindex', '-1');
+  expect(screen.getAllByRole('article')).toHaveLength(1);
+  expect(screen.getByText('2026 · Regular season')).toBeInTheDocument();
+  expect(within(card()).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual(['WK','OPP','SCORE','SPREAD','TOTAL','PASS','RUSH']);
+  expect(within(card()).getByRole('region')).toHaveAttribute('tabindex', '0');
+  expect(fetcher.mock.calls.some(([url]) => url.includes(matchup.home_team.id))).toBe(false);
+  fireEvent.click(home);
+  await screen.findByRole('table', { name: /Synthetic Home/ });
+  expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Synthetic Home');
+  expect(screen.getAllByRole('table')).toHaveLength(1);
+
+  fireEvent.keyDown(home, { key: 'ArrowLeft' });
+  expect(away).toHaveFocus();
+  expect(away).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('table', { name: /Synthetic Away/ })).toBeInTheDocument();
+  expect(fetcher.mock.calls.filter(([url]) => url.includes(matchup.away_team.id))).toHaveLength(1);
 });
 it('sorts newest first, orients opponents/scores, and preserves NET and zero rushing values', async () => {
   open(); await screen.findByRole('table',{name:/Synthetic Away/});
@@ -71,6 +85,8 @@ it('sorts newest first, orients opponents/scores, and preserves NET and zero rus
   const cells=within(dataRows()[0]).getAllByRole('cell');
   expect(cells[0]).toHaveTextContent('@ Synthetic opponent'); expect(cells[1]).toHaveTextContent('27–20');
   expect(cells[4]).toHaveTextContent('195'); expect(cells[5]).toHaveTextContent('0');
+  fireEvent.click(screen.getByRole('tab', { name: 'Synthetic Home' }));
+  await screen.findByRole('table', { name: /Synthetic Home/ });
   expect(within(dataRows('Synthetic Home')[0]).getAllByRole('cell')[0]).toHaveTextContent('vs Synthetic opponent');
 });
 it('displays API results without recalculating, including green win, red loss and neutral push', async () => {
@@ -85,7 +101,7 @@ it('displays API results without recalculating, including green win, red loss an
   expect(screen.getByLabelText('Provisional PUSH').parentElement).toHaveClass('log-result-push');
   expect(screen.getByLabelText('Provisional LOSS').parentElement).toHaveClass('log-result-loss');
   expect(screen.getAllByLabelText('Provisional Under WIN').length).toBeGreaterThan(0);
-  expect(screen.getByText(/not settled bets or verified pregame lines/)).toBeInTheDocument();
+  expect(screen.getByText(/results are provisional comparisons/)).toBeInTheDocument();
 });
 it('supports row clicks and keyboard-accessible native preview links', async () => {
   open(); await screen.findByRole('table',{name:/Synthetic Away/});
@@ -98,26 +114,30 @@ it('preserves missing values and unverified score labels', async () => {
   const row=entry(1);row.reported_points_scored=null;row.reported_points_allowed=null;row.net_passing_yards=null;row.rushing_yards=-2;
   open([row],[],url=>url.endsWith('/markets') ? json(noMarkets(game({id:row.game_id}))) : undefined);
   await screen.findByRole('table');
-  expect(dataRows()[0]).toHaveTextContent('—–—'); expect(dataRows()[0]).toHaveTextContent('UNKNOWN · Unverified');
+  expect(dataRows()[0]).toHaveTextContent('—–—'); expect(dataRows()[0]).toHaveTextContent('Score unavailable');
   expect(within(dataRows()[0]).getAllByRole('cell')[5]).toHaveTextContent('-2');
   expect((await screen.findAllByLabelText('Reference line unavailable')).length).toBe(2);
 });
-it('paginates newest groups without losing earlier games', async () => {
-  open(Array.from({length:7},(_,index)=>entry(index+1)),[]); await screen.findByRole('table');
-  expect(dataRows()).toHaveLength(5); expect(dataRows()[0]).toHaveTextContent('7');
-  fireEvent.click(screen.getByRole('button',{name:'Older BBB games'}));
-  expect(dataRows().map(row=>within(row).getByRole('rowheader').textContent)).toEqual(['2','1']);
-  fireEvent.click(screen.getByRole('button',{name:'Newer BBB games'})); expect(dataRows()).toHaveLength(5);
+it('shows every game newest-first without display pagination', async () => {
+  open(Array.from({length: 7}, (_, index) => entry(index + 1)), []);
+  await screen.findByRole('table');
+  expect(dataRows().map(row => within(row).getByRole('rowheader').textContent)).toEqual(['7','6','5','4','3','2','1']);
+  expect(screen.getByText('7 games · newest first')).toBeInTheDocument();
 });
 it('isolates team-log failures and lets the affected card retry', async () => {
   let fail=true;
   open(undefined,undefined,url=>url.startsWith(`/api/teams/${matchup.away_team.id}/`) && fail ? json({},503) : undefined);
   expect(await screen.findByRole('alert')).toHaveTextContent('Game logs could not be loaded');
-  expect(await screen.findByRole('table',{name:/Synthetic Home/})).toBeInTheDocument(); fail=false;
-  fireEvent.click(screen.getByRole('button',{name:'Retry BBB game logs'})); await screen.findByRole('table',{name:/Synthetic Away/});
+  fireEvent.click(screen.getByRole('tab', { name: 'Synthetic Home' }));
+  expect(await screen.findByRole('table',{name:/Synthetic Home/})).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: 'Synthetic Away' }));
+  const retry = await screen.findByRole('button', { name: 'Retry BBB game logs' });
+  fail = false;
+  fireEvent.click(retry); await screen.findByRole('table',{name:/Synthetic Away/});
 });
 it('shows no-data cards gracefully', async () => {
-  open([],[]); await waitFor(() => expect(screen.getAllByText('No accepted team statistics for this season and stage.')).toHaveLength(2));
+  open([],[]); expect(await screen.findByText('No accepted team statistics for this season and stage.')).toBeInTheDocument();
 });
 it('withholds mismatched market identity or score comparisons', () => {
   const row=entry(2), response=reference(row);
@@ -141,6 +161,7 @@ it('loads all API pages before selecting the newest rows', async () => {
   });
   await screen.findByRole('table');
   expect(within(dataRows()[0]).getByRole('rowheader')).toHaveTextContent('9');
+  expect(dataRows()).toHaveLength(2);
   expect(fetcher.mock.calls.some(([url])=>url.includes('offset=1'))).toBe(true);
 });
 it('keeps statistics visible on market failures and retries only the failed market', async () => {

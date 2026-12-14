@@ -1,9 +1,9 @@
-import { TeamMark } from './TeamMark';
+import { TeamLogo } from './TeamLogo';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { Game, Policy } from '../api/types';
 import { kickoff, safeUrl } from '../api/client';
-export function Loading({ label = 'Loading schedule…' }: { label?: string }) { return <div role="status" className="state"><span className="loader" />{label}</div>; }
+export function Loading({ label = 'Loading schedule…' }: { label?: ReactNode }) { return <div role="status" className="state"><span className="loader" />{label}</div>; }
 export function Failure({ retry, stale = false }: { retry: () => void; stale?: boolean }) { return <div role="alert" className="error-panel"><strong>{stale ? 'Refresh failed. Showing previously loaded data.' : 'We couldn’t load this view.'}</strong><p>Check your connection and the schedule service, then try again.</p><button className="button secondary" onClick={retry}>Try again</button></div>; }
 export function Empty({ title, children }: { title: string; children?: ReactNode }) { return <div className="state"><span aria-hidden="true" className="empty-symbol">⊞</span><h2>{title}</h2>{children}</div>; }
 export function PolicyNotice({ policy }: { policy: Policy }) { return <details className="policy"><summary>About these records &amp; source coverage</summary><p>{policy.score_semantics}</p><p>{policy.coverage_semantics}</p><ul>{policy.limitations.map(text => <li key={text}>{text}</li>)}</ul></details>; }
@@ -17,8 +17,8 @@ export function ScoreLabel({ game }: { game: Game }) {
 export function GameCard({ game, returnTo }: { game: Game; returnTo: string }) {
   return <Link className="game-card" to={`/games/${game.id}?returnTo=${encodeURIComponent(returnTo)}`} aria-label={`${game.away_team.name} at ${game.home_team.name}, view matchup`}>
     <div className="game-meta"><span>{kickoff(game.scheduled_kickoff_utc)}</span><span aria-hidden="true">↗</span></div>
-    <div className="team-row"><div className="team-label"><strong><TeamMark team={game.away_team}/></strong><small>Away</small></div><span className="score">{game.reported_away_score ?? '—'}</span></div>
-    <div className="team-row"><div className="team-label"><strong><TeamMark team={game.home_team}/></strong><small>Home</small></div><span className="score">{game.reported_home_score ?? '—'}</span></div>
+    <div className="team-row"><div className="team-label"><strong><TeamLogo team={game.away_team}/></strong><small>Away</small></div><span className="score">{game.reported_away_score ?? '—'}</span></div>
+    <div className="team-row"><div className="team-label"><strong><TeamLogo team={game.home_team}/></strong><small>Home</small></div><span className="score">{game.reported_home_score ?? '—'}</span></div>
     <div className="game-footer"><ScoreLabel game={game} /></div>
   </Link>;
 }

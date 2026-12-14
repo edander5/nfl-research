@@ -83,7 +83,7 @@ it('starts with away-team L5, no invented line, and identical game IDs in chrono
   const fetcher=mock();open();await loaded();
   expect(screen.getByLabelText('Research window')).toHaveValue('L5');
   expect(screen.getByLabelText('Analyze team history')).toHaveValue(game().away_team.id);
-  expect(within(section()).getByText(/current opponent: Synthetic Home/)).toBeInTheDocument();
+  expect(within(section()).getByText(/history · current opponent:/)).toHaveTextContent('Synthetic Away history · current opponent: Synthetic Home');
   expect(within(summary()).getByText('Hit rate unavailable')).toBeInTheDocument();
   expect(screen.getByLabelText('Custom Game Total line')).toHaveValue(null);
   const bars=within(chart()).getAllByRole('img');
@@ -98,6 +98,31 @@ it('starts with away-team L5, no invented line, and identical game IDs in chrono
   expect(init?.signal).toBeInstanceOf(AbortSignal);
 });
 
+it('updates the selected team logo and shows both team logos on chart focus', async () => {
+  const sample = game();
+  const matchup = game({
+    away_team: { ...sample.away_team, code: 'LA', name: 'Los Angeles Rams' },
+    home_team: { ...sample.home_team, code: 'LAC', name: 'Los Angeles Chargers' },
+  });
+  mock(url => json(fixture(url, matchup)), matchup);
+  open(matchup);
+  await loaded();
+
+  const selector = screen.getByRole('combobox', { name: 'Analyze team history' });
+  expect(selector.parentElement?.querySelector('img')).toHaveAttribute('src', expect.stringMatching(/LAR\.png/));
+  expect(within(selector).getByRole('option', { name: 'Los Angeles Rams' })).toBeInTheDocument();
+  fireEvent.change(selector, { target: { value: matchup.home_team.id } });
+  await loaded();
+  expect(selector.parentElement?.querySelector('img')).toHaveAttribute('src', expect.stringMatching(/LAC\.png/));
+
+  fireEvent.focus(within(chart()).getAllByRole('img')[0]);
+  const detail = within(section()).getByText(/\. (Reported|Score unavailable)\.$/);
+  expect(detail).toHaveTextContent(/LAC.*LA/);
+  expect([...detail.querySelectorAll('img')].map(image => image.getAttribute('src'))).toEqual([
+    expect.stringMatching(/LAC\.png/), expect.stringMatching(/LAR\.png/),
+  ]);
+});
+
 it.each(['L3','L5','L10','L20','SEASON','H2H'] as const)('updates synchronized history with %s and correct team/opponent context',async window=>{
   const fetcher=mock();open();await loaded();
   fireEvent.change(screen.getByLabelText('Research window'),{target:{value:window}});
@@ -107,7 +132,7 @@ it.each(['L3','L5','L10','L20','SEASON','H2H'] as const)('updates synchronized h
   expect(within(log()).getAllByRole('row')).toHaveLength(window==='L3'?4:5);
   fireEvent.change(screen.getByLabelText('Analyze team history'),{target:{value:game().home_team.id}});
   await waitFor(()=>expect(fetcher.mock.calls.some(([url])=>url.includes(`/teams/${game().home_team.id}/game-research?`))).toBe(true));
-  await loaded();expect(within(section()).getByText(/Synthetic Home history · current opponent: Synthetic Away/)).toBeInTheDocument();
+  await loaded();expect(within(section()).getByText(/history · current opponent:/)).toHaveTextContent('Synthetic Home history · current opponent: Synthetic Away');
   expect(fetcher.mock.calls.every(([url])=>url.includes(`matchup_id=${game().id}`))).toBe(true);
 });
 
@@ -115,7 +140,7 @@ it('applies lines, steps exactly, changes sides, and preserves source reference 
   const fetcher=mock();open();await loaded();
   apply('44');await waitFor(()=>expect(within(summary()).getByText('33.3%')).toBeInTheDocument());
   expect(within(summary()).getByText('1 / 1 / 1')).toBeInTheDocument();
-  expect(within(summary()).getByText(/Denominator: 3 usable scored games, including pushes/)).toBeInTheDocument();
+  expect(within(summary()).getByText(/3 usable scored games, including pushes/)).toBeInTheDocument();
   expect(within(chart()).getByLabelText('Custom threshold 44')).toBeInTheDocument();
   expect(within(log()).getByText('Push · PUSH at 44')).toBeInTheDocument();
   expect(within(log()).getByText('40.5')).toBeInTheDocument();
@@ -160,7 +185,7 @@ it('keeps draft lines separate, validates bounds/precision, and preserves a vali
 it('keeps missing scores/reference totals distinct from zero and exposes focusable game details',async()=>{
   mock();open();await loaded();
   expect(within(summary()).getByText(/3 scored of 4 selected games · 1 scores unavailable/)).toBeInTheDocument();
-  expect(within(summary()).getByText(/Partial coverage/)).toBeInTheDocument();
+  expect(within(section()).getByText(/Partial coverage/)).toBeInTheDocument();
   expect(within(log()).getByLabelText('Combined points unavailable')).toHaveTextContent('—');
   expect(within(log()).getAllByLabelText('Reference total unavailable')).toHaveLength(3);
   const missing=within(chart()).getByRole('img',{name:/scores unavailable/});
@@ -168,7 +193,7 @@ it('keeps missing scores/reference totals distinct from zero and exposes focusab
   const zero=within(chart()).getByRole('img',{name:/0 combined points/});
   expect(zero.querySelector('rect')).not.toHaveClass('research-missing-bar');
   fireEvent.focus(zero);expect(within(section()).getByText(/Total 0 · Unavailable/)).toBeInTheDocument();
-  expect(within(log()).getAllByText(/UNKNOWN ·/)).toHaveLength(4);
+  expect(within(log()).getAllByText('Reported')).toHaveLength(3);
 });
 
 it.each(['no_h2h_games','matchup_kickoff_unknown','no_eligible_games'] as const)('explains %s without fabricated bars or rates',async reason=>{
@@ -182,7 +207,7 @@ it('keeps other preview sections and navigation intact during research failures,
   let fail=true;mock(url=>fail?json({},503):json(fixture(url)));open(game(),true);
   await screen.findByRole('region',{name:'Game Total Research'});
   await within(section()).findByRole('alert');
-  for(const name of ['Team Game Logs','Current accepted season comparison','Team Performance Trends','Game Betting Markets'])expect(screen.getByRole('heading',{name})).toBeInTheDocument();
+  for(const name of ['Team Game Logs','Offense vs. Defense Comparison Ranks','Team Performance Trends','Game Betting Markets'])expect(screen.getByRole('heading',{name})).toBeInTheDocument();
   expect(screen.getByText('Reported')).toBeInTheDocument();
   expect(screen.getByRole('link',{name:'← Back to schedule'})).toHaveAttribute('href','/schedule/2026/REG/1');
   fail=false;fireEvent.click(screen.getByRole('button',{name:'Retry Game Total research'}));await loaded();
@@ -202,14 +227,14 @@ it('cancels superseded requests and cannot overwrite a new window with late resu
   expect(within(section()).getByRole('status')).toHaveTextContent('Loading Game Total research');expect(within(section()).queryByRole('table')).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Research window'),{target:{value:'L20'}});await loaded();
   expect(pending[0].signal?.aborted).toBe(true);pending[0].resolve(json(fixture(pending[0].url)));
-  await waitFor(()=>expect(within(summary()).getByText(/Last 20 Games \(4 available\)/)).toBeInTheDocument());
+  await waitFor(()=>expect(within(section()).getByText(/4 games available of 20 requested/)).toBeInTheDocument());
   expect(within(log()).getAllByRole('row')).toHaveLength(5);
 });
 
 it.each([game({season:2024,scheduled_kickoff_utc:'2024-12-01T17:00:00Z'}),game({season:2025,season_type:'POST',week:19,game_type:'WC',scheduled_kickoff_utc:'2026-01-01T17:00:00Z'})])('keeps historical matchup season/stage $season/$season_type',async matchup=>{
   const fetcher=mock(url=>json(fixture(url,matchup)),matchup);open(matchup);await loaded();
   expect(fetcher.mock.calls.every(([url])=>url.includes(`season=${matchup.season}&season_type=${matchup.season_type}`)&&url.includes(`matchup_id=${matchup.id}`))).toBe(true);
-  expect(within(section()).getByText(/not an independently verified pregame snapshot/)).toBeInTheDocument();
+  expect(within(section()).getByText(/games dated before this matchup’s kickoff/)).toBeInTheDocument();
 });
 
 it('supports both themes, keyboard chart details, and focusable scrolling/table access',async()=>{
@@ -219,7 +244,7 @@ it('supports both themes, keyboard chart details, and focusable scrolling/table 
     expect(document.documentElement.classList.contains('dark')).toBe(theme==='dark');
     expect(chart()).toHaveAttribute('tabindex','0');expect(screen.getByRole('region',{name:'Game Total historical log'})).toHaveAttribute('tabindex','0');
     const bar=within(chart()).getAllByRole('img')[1];expect(bar).toHaveAttribute('tabindex','0');fireEvent.focus(bar);
-    expect(screen.getByText(/Source-reported scores; UNKNOWN \/ UNVERIFIED/)).toBeInTheDocument();
+    expect(screen.getByText(/\. Reported\.$/)).toBeInTheDocument();
   }
 });
 
@@ -259,7 +284,7 @@ it.each(['L3','L5','L10','L20','SEASON','H2H'] as const)('reuses the chart/log f
   expect(within(teamSection()).getByRole('img',{name:/24 team points/})).toBeInTheDocument();
   expect(within(table).getAllByLabelText('Reference total unavailable')).toHaveLength(window==='L3'?3:4);
   fireEvent.change(screen.getByLabelText('Analyze team history'),{target:{value:game().home_team.id}});await teamLoaded();
-  expect(within(teamSection()).getByText(/Synthetic Home history · current opponent: Synthetic Away/)).toBeInTheDocument();
+  expect(within(teamSection()).getByText(/history · current opponent:/)).toHaveTextContent('Synthetic Home history · current opponent: Synthetic Away');
   expect(fetcher.mock.calls.some(([url])=>url.includes(`/teams/${game().home_team.id}/game-research?`)&&url.includes(`window=${window}`)&&url.includes('market=TEAM_TOTAL')&&url.includes(`matchup_id=${game().id}`))).toBe(true);
 });
 
@@ -400,9 +425,9 @@ it('shows descriptive Moneyline W/L/T, not push settlement, thresholds or prices
   expect(within(marginSummary('Moneyline')).getByText('Wins / losses / ties')).toBeInTheDocument();
   expect(within(marginSummary('Moneyline')).getByText('1 / 1 / 1')).toBeInTheDocument();
   expect(within(marginSummary('Moneyline')).getByText('33.3%')).toBeInTheDocument();
-  expect(within(marginSummary('Moneyline')).getByText(/Denominator: 3 usable scored games, including ties/)).toBeInTheDocument();
+  expect(within(marginSummary('Moneyline')).getByText(/3 usable scored games, including ties/)).toBeInTheDocument();
   expect(within(marginSection('Moneyline')).getByRole('img',{name:/0 scoring margin; Tie/})).toBeInTheDocument();
-  expect(within(marginSection('Moneyline')).getAllByText('Not supplied')).toHaveLength(4);
+  expect(within(marginSection('Moneyline')).queryByRole('columnheader', { name: 'Moneyline prices' })).not.toBeInTheDocument();
   expect(within(marginSection('Moneyline')).getByLabelText('Win/loss boundary 0')).toBeInTheDocument();
   chooseMarket('GAME_TOTAL');await loaded();expect(screen.getByLabelText('Custom Game Total line')).toHaveValue(null);
   expect(within(chart()).getByRole('img',{name:/55 combined points/})).toBeInTheDocument();

@@ -547,3 +547,23 @@ display and metric selection. Preserve the unfiltered API and all stored
 statistics. The [position-aware dashboard](player-game-log-api.md#position-aware-player-research--december-14-2026)
 uses live data exclusively. Repeated methodology text moves into disclosures.
 Logo files require independent rights review before inclusion.
+
+### Local team logos
+
+Use nflverse team metadata to resolve existing app abbreviations in the shared
+frontend component. Serve approved artwork from the frontend build and keep
+team text readable when a file is unavailable. The names and codes were checked
+against the official release for all 32 current teams. Source provenance and the
+outstanding artwork review are recorded in the
+[frontend third-party notices](../frontend/THIRD_PARTY_NOTICES.md#nflverse-team-metadata).
+
+### Game Preview and League Schedule layout
+
+Use section links and a compact market card beside the matchup score. Show
+source reference lines and moneylines in the card, with provisional results
+and attribution in a disclosure. Keep comparison ranks labeled as season
+ranks and use team logos with accessible names beside the metric labels.
+
+Show one team game log per tab with every accepted game from the matchup's
+season and stage, newest first. Remove the three summary cards above the
+League Schedule controls.

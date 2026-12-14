@@ -61,23 +61,22 @@ describe('Game Preview season comparison', () => {
       expect(cells[1]).toHaveTextContent(`#${[6, 7, 3, 4][index]}`);
       expect(cells[0]).toHaveTextContent(['Passing Offense', 'Rushing Offense', 'Passing Offense', 'Rushing Offense'][index]);
       expect(cells[1]).toHaveTextContent(['Passing Defense', 'Rushing Defense', 'Passing Defense', 'Rushing Defense'][index]);
-      expect(cells[0]).toHaveTextContent(['Synthetic Away', 'Synthetic Away', 'Synthetic Home', 'Synthetic Home'][index]);
-      expect(cells[1]).toHaveTextContent(['Synthetic Home', 'Synthetic Home', 'Synthetic Away', 'Synthetic Away'][index]);
+      expect(within(cells[0]).getByRole('link')).toHaveAccessibleName(index < 2 ? 'Synthetic Away' : 'Synthetic Home');
+      expect(cells[0]).not.toHaveTextContent(/Synthetic Away|Synthetic Home/);
+      expect(within(cells[1]).getByRole('link')).toHaveAccessibleName(index < 2 ? 'Synthetic Home' : 'Synthetic Away');
+      expect(cells[1]).not.toHaveTextContent(/Synthetic Away|Synthetic Home/);
       expect(cells[0]).toHaveTextContent(['234.6', '235.6', '123.5', '124.5'][index]);
       expect(cells[1]).toHaveTextContent(['125.5', '126.5', '236.6', '237.6'][index]);
       cells.forEach(cell => expect(cell).toHaveTextContent('2 contributing games'));
     });
     expect(screen.getByText('234.6')).toBeInTheDocument();
-    expect(within(table()).getAllByText('Highest average ranks #1')).toHaveLength(4);
-    expect(within(table()).getAllByText('Lowest average allowed ranks #1')).toHaveLength(4);
     expect(screen.getByRole('columnheader', { name: 'Opposing defense' })).toBeInTheDocument();
     expect(fetcher.mock.calls.filter(([url]) => url.startsWith('/api/team-rankings')).map(([url]) => url))
       .toEqual(['/api/team-rankings?season=2026&season_type=REG']);
   });
   it('labels current revisions honestly even for historical games with reported scores', async () => {
     mock(game({ season: 2024 })); open(); await screen.findByRole('table');
-    expect(screen.getByText('Historical pregame rankings unavailable')).toBeInTheDocument();
-    expect(screen.getByText(/may include this matchup and later games/)).toBeInTheDocument();
+    expect(screen.getByText(/may include this matchup and later games/i)).toBeInTheDocument();
     expect(screen.getByText('Reported')).toBeInTheDocument();
     expect(screen.queryByText('Final')).not.toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Synthetic Away/ })[0]).toHaveAttribute('href', '/teams/synthetic-away/research?season=2024&season_type=REG');
@@ -140,8 +139,7 @@ describe('Game Preview season comparison', () => {
     mock(game({ status: 'FINAL', score_finality: 'CONFIRMED_FINAL', final_evidence: { url: 'https://example.invalid/synthetic-final', verified_at: '2026-11-01T00:00:00Z' } }));
     open(); await screen.findByRole('table');
     expect(screen.getByText('Final')).toBeInTheDocument();
-    expect(screen.getByText('Historical pregame rankings unavailable')).toBeInTheDocument();
-    expect(screen.getByText(/may include this matchup and later games/)).toBeInTheDocument();
+    expect(screen.getByText(/may include this matchup and later games/i)).toBeInTheDocument();
   });
   it('shows an empty population and incomplete coverage without fabricating ranks', async () => {
     mock(game(), () => json({ ...rankings(), data: [] })); open();

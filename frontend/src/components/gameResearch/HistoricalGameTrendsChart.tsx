@@ -1,4 +1,4 @@
-import { TeamMark } from '../TeamMark';
+import { TeamLogo } from '../TeamLogo';
 import { observationPoints, marketLabel, isMarginMarket, metricLabel } from '../../api/gameResearch';
 import type { ResearchMarket } from '../../api/gameResearch';
 import { useId, useState } from 'react';
@@ -8,6 +8,11 @@ export function outcomeLabel(outcome:TotalOutcome,side:ResearchSide):string {
   if (['WIN','LOSS','TIE','COVER','FAIL'].includes(outcome)) return ({WIN:'Win',LOSS:'Loss',TIE:'Tie',COVER:'Cover',FAIL:'Failure'} as Record<string,string>)[outcome];
   return outcome==='PUSH' ? 'Push' : outcome==='UNDETERMINED' ? 'Unavailable' : outcome===side ? 'Hit' : 'Miss';
 }
+export function observationScoreLabel(row: GameObservation) {
+  if (row.reported_points_scored === null || row.reported_points_allowed === null) return 'Score unavailable';
+  return row.status === 'FINAL' && row.score_finality === 'CONFIRMED_FINAL' ? 'Final' : 'Reported';
+}
+
 export function historyDate(row:GameObservation):string {
   return row.scheduled_kickoff_utc ? new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(row.scheduled_kickoff_utc)) : 'Date unavailable';
 }
@@ -28,7 +33,7 @@ export function HistoricalGameTrendsChart({observations,line,side,market='GAME_T
   const selected=games.find(row=>row.game_id===active);
   return <figure className="historical-chart">
     <figcaption>{metricLabel(market)} by game · oldest first · UTC dates</figcaption>
-    <p className="research-chart-legend">{market==='MONEYLINE'?'Win · Loss · Tie · Unavailable.':market==='SPREAD'?'Cover · Failure · Push · Unavailable.':'Hit · Miss · Push · Unavailable.'} Bar details are available by keyboard focus or pointer, and in the game log below.</p>
+    <p className="research-chart-legend">{market==='MONEYLINE'?'Win · Loss · Tie · Unavailable.':market==='SPREAD'?'Cover · Failure · Push · Unavailable.':'Hit · Miss · Push · Unavailable.'}</p>
     <div className="historical-chart-scroll" role="region" aria-label={`${label} history chart`} tabIndex={0}>
       <svg viewBox={`0 0 ${width} ${height}`} style={{minWidth:Math.max(420,games.length*46)}} aria-labelledby={`${id}-title ${id}-description`} role="group">
         <title id={`${id}-title`}>Historical {pointsLabel}</title><desc id={`${id}-description`}>{isMarginMarket(market)?'Signed margin axis; bars extend from zero.':'Zero-based points axis.'} Each game is also listed in the historical log. Dashed markers represent missing scores, not zero.</desc>
@@ -42,11 +47,13 @@ export function HistoricalGameTrendsChart({observations,line,side,market='GAME_T
           return <g key={row.game_id} data-game-id={row.game_id} className={`research-bar research-outcome-${label.toLowerCase()}`} tabIndex={0} role="img" aria-label={details} onFocus={()=>setActive(row.game_id)} onMouseEnter={()=>setActive(row.game_id)}>
             <title>{details}</title><rect x={x} width={spacing*0.7} y={points===null?baseline-8:points===0?baseline-2:Math.min(baseline,y(points))} height={points===null?8:Math.max(2,Math.abs(baseline-y(points!)))} className={points===null?'research-missing-bar':undefined}/>
             <text x={x+spacing*0.35} y={points===null?baseline-14:points!<0?Math.min(bottom-8,y(points!)+14):Math.max(14,y(points!)-6)} textAnchor="middle">{points ?? '—'}</text>
-            <TeamMark team={row.opponent} x={x+spacing*0.35} y={bottom+18}/><text x={x+spacing*0.35} y={bottom+34} textAnchor="middle">{row.scheduled_kickoff_utc?.slice(5,10)}</text>
+            <TeamLogo team={row.opponent} x={x+spacing*0.35} y={bottom+18}/><text x={x+spacing*0.35} y={bottom+34} textAnchor="middle">{row.scheduled_kickoff_utc?.slice(5,10)}</text>
           </g>;
         })}
       </svg>
     </div>
-    <p className="research-chart-detail" aria-live="polite">{selected ? `${historyDate(selected)} · W${selected.week} · ${selected.team.code} ${selected.reported_points_scored ?? '—'}–${selected.reported_points_allowed ?? '—'} ${selected.opponent.code} · ${isMarginMarket(market)?'Margin':'Total'} ${observationPoints(selected,market) ?? 'unavailable'} · ${outcomeLabel(selected.outcome,side)}. Source-reported scores; ${selected.status} / ${selected.score_finality}.` : `Focus a game bar to inspect its reported scores and outcome. Zero ${isMarginMarket(market)?'margins':'totals'} use a small baseline marker.`}</p>
+    <p className="research-chart-detail" aria-live="polite">{selected ? <>
+      {historyDate(selected)} · W{selected.week} · <TeamLogo team={selected.team} label="abbreviation"/> {selected.reported_points_scored ?? '—'}–{selected.reported_points_allowed ?? '—'} <TeamLogo team={selected.opponent} label="abbreviation"/> · {isMarginMarket(market) ? 'Margin' : 'Total'} {observationPoints(selected, market) ?? 'unavailable'} · {outcomeLabel(selected.outcome, side)}. {observationScoreLabel(selected)}.
+    </> : 'Select a game bar to see its score and result.'}</p>
   </figure>;
 }

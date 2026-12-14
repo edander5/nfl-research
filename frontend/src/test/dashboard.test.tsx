@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
@@ -26,6 +26,12 @@ function mock(handler: (url: string) => Response | Promise<Response> = defaultRe
 function open(path='/schedule/2026/REG/1') { const client = new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}}); render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><App /></MemoryRouter></QueryClientProvider>); return client; }
 describe('weekly schedule', () => {
   it('fetches schedule dates and redirects home to the active week', async () => { vi.spyOn(Date, 'now').mockReturnValue(new Date('2026-09-13T17:00:00Z').getTime()); const fetcher=mock();open('/');expect(await screen.findByRole('heading',{name:'Week 1'})).toBeInTheDocument();expect(fetcher.mock.calls.some(([url]) => url === '/api/seasons/2026/schedule?season_type=REG&week=1')).toBe(true); });
+  it('omits the schedule summary cards while keeping the navigation controls', async () => {
+    mock(); open(); await screen.findByRole('heading', { name: 'Week 1' });
+    expect(screen.queryByText(/Season games|Know what you’re seeing/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Regular season' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'W1' })).toHaveAttribute('aria-current', 'page');
+  });
   it('displays reported zero and UNKNOWN without claiming FINAL', async () => { mock();open();expect(await screen.findByText('Synthetic Away')).toBeInTheDocument();expect(screen.getByText('0')).toBeInTheDocument();expect(screen.getByText('Reported')).toBeInTheDocument();expect(screen.queryByText('Final')).not.toBeInTheDocument(); });
   it('changes week with bookmarkable route and complete query key', async () => { const fetcher=mock();open();await screen.findByText('Synthetic Away');fireEvent.click(screen.getByRole('link',{name:'W2'}));await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url.endsWith('season_type=REG&week=2'))).toBe(true));expect(screen.getByRole('heading',{name:'Week 2'})).toBeInTheDocument(); });
   it('selects another season and available postseason round', async () => {const fetcher=mock();open();await screen.findByText('Synthetic Away');fireEvent.change(screen.getByLabelText('Season'),{target:{value:'2024'}});await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url.includes('/2024/schedule?season_type=REG'))).toBe(true));fireEvent.click(screen.getByRole('button',{name:'Postseason'}));await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url.endsWith('season_type=POST&round=WC'))).toBe(true));expect(screen.getByRole('heading',{name:'Wild Card'})).toBeInTheDocument();});
@@ -41,9 +47,24 @@ describe('weekly schedule', () => {
 });
 describe('matchup navigation', () => {
   it('opens a canonical game and returns to the selected week', async () => {mock();open('/schedule/2026/REG/2');await screen.findByText('Synthetic Away');fireEvent.click(screen.getByRole('link',{name:/view matchup/}));expect(await screen.findByRole('heading',{name:/Game preview/})).toBeInTheDocument();expect(screen.getByRole('link',{name:'← Back to schedule'})).toHaveAttribute('href','/schedule/2026/REG/2');fireEvent.click(screen.getByRole('link',{name:'← Back to schedule'}));expect(await screen.findByRole('heading',{name:'Week 2'})).toBeInTheDocument();});
-  it('supports direct detail links, null scores and unknown kickoff', async () => {mock(() => response(detail(game({reported_home_score:null,reported_away_score:null,scheduled_kickoff_utc:null,score_finality:'NOT_REPORTED'}))));open(`/games/${id}`);expect(await screen.findByRole('heading',{name:/Game preview/})).toBeInTheDocument();expect(screen.getByText('No score')).toBeInTheDocument();expect(screen.getAllByText('Kickoff not announced').length).toBeGreaterThan(0);expect(screen.getByText('Declared · Not independently authenticated')).toBeInTheDocument();});
+  it('links to each section, focuses the target, and preserves the schedule return URL', async () => {
+    mock(); open(`/games/${id}?returnTo=%2Fschedule%2F2026%2FREG%2F2`);
+    const nav = await screen.findByRole('navigation', { name: 'Game Preview sections' });
+    const links = within(nav).getAllByRole('link');
+    expect(links).toHaveLength(7);
+    for (const anchor of links) {
+      const href = new URL(anchor.getAttribute('href')!, 'http://test');
+      const target = document.getElementById(href.hash.slice(1));
+      expect(href.searchParams.get('returnTo')).toBe('/schedule/2026/REG/2');
+      expect(target).toBeInTheDocument();
+      fireEvent.click(anchor);
+      expect(target).toHaveFocus();
+    }
+    expect(screen.getByRole('link', { name: '← Back to schedule' })).toHaveAttribute('href', '/schedule/2026/REG/2');
+  });
+  it('supports direct detail links, null scores and unknown kickoff', async () => {mock(() => response(detail(game({reported_home_score:null,reported_away_score:null,scheduled_kickoff_utc:null,score_finality:'NOT_REPORTED'}))));open(`/games/${id}`);expect(await screen.findByRole('heading',{name:/Game preview/})).toBeInTheDocument();expect(screen.getByText('No score')).toBeInTheDocument();expect(screen.getAllByText('Kickoff not announced').length).toBeGreaterThan(0);expect(screen.getByRole('heading',{name:'Game Information'})).toBeInTheDocument();});
   it('does not trust external return destinations', async () => {mock();open(`/games/${id}?returnTo=https://example.invalid`);expect(await screen.findByRole('link',{name:'← Back to schedule'})).toHaveAttribute('href','/schedule/2026/REG/1');});
-  it('shows stored FINAL only with explicit evidence', async () => {mock(() => response(detail(game({status:'FINAL',score_finality:'CONFIRMED_FINAL',final_evidence:{url:'https://example.invalid/final',verified_at:'2026-11-07T00:00:00Z'}}))));open(`/games/${id}`);expect(await screen.findByText('Final')).toBeInTheDocument();expect(screen.getByText('Final')).toBeInTheDocument();expect(screen.getByRole('link',{name:/Stored final evidence/})).toHaveAttribute('href','https://example.invalid/final');});
+  it('shows stored FINAL only with explicit evidence', async () => {mock(() => response(detail(game({status:'FINAL',score_finality:'CONFIRMED_FINAL',final_evidence:{url:'https://example.invalid/final',verified_at:'2026-11-07T00:00:00Z'}}))));open(`/games/${id}`);expect(await screen.findByText('Final')).toBeInTheDocument();expect(screen.getByText('Final')).toBeInTheDocument();expect(screen.getByRole('link',{name:/Final score evidence/})).toHaveAttribute('href','https://example.invalid/final');});
   it('handles game not found', async () => {mock(() => response({},404));open(`/games/${id}`);expect(await screen.findByRole('heading',{name:'Matchup not found'})).toBeInTheDocument();});
   it('rejects malformed UUID without a request', () => {const fetcher=mock();open('/games/invalid');expect(screen.getByRole('heading',{name:'Matchup not found'})).toBeInTheDocument();expect(fetcher).not.toHaveBeenCalled();});
 });

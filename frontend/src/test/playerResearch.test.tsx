@@ -83,6 +83,22 @@ describe('Player research',()=>{
     choose('Player','unknown');
     expect(await screen.findByText('No players found')).toBeVisible();
   });
+  it('shows the historical team and opponent logos in the focused chart detail', async () => {
+    stubLive([{
+      ...liveGame,
+      team: { ...liveGame.team, code: 'KC', name: 'Kansas City Chiefs' },
+      opponent: { ...liveGame.opponent, code: 'LV', name: 'Las Vegas Raiders' },
+    }], 200, [{ ...player, position: 'QB' }]);
+    mount('/players?player=' + liveId);
+    const chart = await screen.findByRole('region', { name: 'Player history chart' });
+    fireEvent.focus(within(chart).getByRole('img'));
+
+    const detail = screen.getByText(/Passing yards: 12/, { selector: 'p' });
+    expect(detail).toHaveTextContent(/Kansas City Chiefs (vs|at) Las Vegas Raiders/);
+    expect([...detail.querySelectorAll('img')].map(image => image.getAttribute('src'))).toEqual([
+      expect.stringMatching(/KC\.png/), expect.stringMatching(/LV\.png/),
+    ]);
+  });
   it('shows empty logs',async()=>{
     stubLive([],200,[{...player,position:'WR'}]);
     mount('/players?player='+liveId);

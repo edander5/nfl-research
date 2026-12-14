@@ -25,3 +25,24 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+# nflverse team metadata
+
+`src/components/teamLogoData.ts` uses `team_abbr` and `team_name` from the
+[nflverse teams release](https://github.com/nflverse/nflverse-data/releases/tag/teams).
+The CSV was retrieved on 2026-12-14 and matched the
+[published SHA-256](https://github.com/nflverse/nflverse-data/releases/expanded_assets/teams)
+`4eab559fcf89cb4eaf61cb63a88abc47b01b6c9049187c59f3efe95888c3d048`.
+The frontend keeps the 32 current team rows and resolves the app’s `LA` to
+the source’s `LAR`. Metadata attribution goes to nflverse under the published
+[nflverse license policy](https://github.com/nflverse#licensing) and
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Logo artwork has its own permissions. The release supplies references to
+third-party artwork, including ESPN-hosted images. The
+[ESPN/Disney terms](https://disneytermsofuse.com/english/) and
+[NFL terms](https://www.nfl.com/legal/terms/) did not establish permission
+to bundle the referenced files. The frontend displays team names until a
+cleared set is available. Add approved PNGs in `src/logos/` using the nflverse
+abbreviation as the uppercase filename (for example, `LAR.png`). Record the
+artwork source, terms, and any required attribution here before inclusion.
