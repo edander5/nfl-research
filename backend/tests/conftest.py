@@ -31,11 +31,16 @@ def pg_engine():
         # Additive upgrade only; no drop/create/reset or CSV load.
         with engine.begin() as connection:
             provision(connection, 'SYNTHETIC_API_PASSWORD_123456789', 'SYNTHETIC_INGEST_PASSWORD_123456789')
-            connection.exec_driver_sql('SET LOCAL ROLE nfl_owner')
-            cfg.attributes["connection"] = connection
-            command.upgrade(cfg, "head")
-            connection.exec_driver_sql('RESET ROLE')
-            provision(connection, 'SYNTHETIC_API_PASSWORD_123456789', 'SYNTHETIC_INGEST_PASSWORD_123456789')
+            if os.environ.get("TEST_USE_RESTORED_SCHEMA") == "1":
+                assert connection.exec_driver_sql(
+                    'SELECT version_num FROM public.alembic_version'
+                ).scalar_one() == '0004_player_identity_sources'
+            else:
+                connection.exec_driver_sql('SET LOCAL ROLE nfl_owner')
+                cfg.attributes["connection"] = connection
+                command.upgrade(cfg, "head")
+                connection.exec_driver_sql('RESET ROLE')
+                provision(connection, 'SYNTHETIC_API_PASSWORD_123456789', 'SYNTHETIC_INGEST_PASSWORD_123456789')
         yield engine
     finally:
         engine.dispose()

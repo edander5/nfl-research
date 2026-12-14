@@ -1,7 +1,7 @@
 import { parseFreshness } from './freshness';
 import type { GameResponse, Round, ScheduleResponse, SeasonsResponse, SeasonType } from './types';
 export class ApiError extends Error { status: number; constructor(status: number) { super(status === 404 ? 'This game was not found.' : status === 422 ? 'These schedule filters are not supported.' : 'The schedule service is unavailable. Please try again.'); this.status = status; } }
-async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
+export async function read<T>(path: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, { signal, headers: { Accept: 'application/json' } });
   if (!response.ok) throw new ApiError(response.status);
   if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('The server returned an unexpected response.');

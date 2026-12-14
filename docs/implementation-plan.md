@@ -1,10 +1,12 @@
 # Vertical-Slice Implementation Roadmap
 
+**2026-12-14 — Player Research recovery complete.** [Verified historical backfill](routine-player-data-ingestion.md#development-backfill-verification--2026-12-14) covers 2,546 players and 49,892 observations. Live identifier search and manual-line research work. [Full and partial name search](player-game-log-api.md#development-name-search--december-14-2026) is enabled for all 2,546 labels. Later Week 14 games remain outside the verified capture.
+
 Current game-level planning: [Task 025 updated roadmap](research/task-025-game-research-roadmap.md).
 Tasks 023/024 are implemented; Task 025 is documentation only. The new proposed
 sequence is Game Total API/UI → Team Total API/UI → Moneyline/Spread API/UI →
 supported matchup rankings, then optional reference/filter/navigation extensions.
-It replaces unapproved game task numbering below; player work remains later.
+It replaces unapproved game task numbering below. See the dated player update above.
 
 Task 023: [backend team performance trends](team-performance-trends.md) implements
 six L3/L5/L10 averages and optional matchup chronological exclusions. Task 024

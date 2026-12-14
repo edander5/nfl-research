@@ -19,7 +19,7 @@ def ready(response: Response, session: Session = Depends(get_session)) -> dict[s
     try:
         session.execute(text("SELECT 1"))
         revision = session.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        if revision not in ("0001_schedule", "0002_team_stats"):
+        if revision not in ("0001_schedule", "0002_team_stats", "0003_player_stats", "0004_player_identity_sources"):
             response.status_code = 503
             return {"status": "unavailable"}
     except SQLAlchemyError:

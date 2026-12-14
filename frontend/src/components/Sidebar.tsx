@@ -36,6 +36,7 @@ export function Sidebar({researchPage, schedulePage}: {researchPage:boolean; sch
     <nav id="workspace-navigation" className="workspace-nav" aria-label="Workspace">
       <Link className="sidebar-link" to="/" aria-current={schedulePage?'page':undefined} aria-label="League schedule" title="League schedule" onClick={closeMenu}><span aria-hidden="true">▦</span><span className="nav-text">League schedule</span></Link>
       <Link className="sidebar-link" to={researchPage?`/rankings${location.search}`:'/rankings'} aria-current={researchPage?'page':undefined} aria-label="Team rankings" title="Team rankings" onClick={closeMenu}><span aria-hidden="true">≡</span><span className="nav-text">Team rankings</span></Link>
+      <Link className="sidebar-link" to="/players" aria-current={location.pathname.replace(/\/$/, '') === '/players' ? 'page' : undefined} aria-label="Player Research" title="Player Research" onClick={closeMenu}><span aria-hidden="true">♙</span><span className="nav-text">Player Research</span></Link>
       <ThemeToggle />
     </nav>
     <div className="sidebar-bottom"><span className="small-dot"/>Private research workspace<p>Real records. Clear context.</p></div>

@@ -1,4 +1,4 @@
-"""Read-only canonical schedule export; no player schema or accepted-player writes."""
+"""Read-only export of canonical schedule, player identities and accepted pointers."""
 import argparse
 import hashlib
 import json
@@ -11,6 +11,14 @@ from sqlalchemy import select, text
 from app.core.config import Settings
 from app.db.session import make_engine
 from app.models import Game, Team, TeamAlias
+from app.models.player_stats import METRICS
+
+BASELINE_COLUMNS = (
+    'player_id', 'game_id', 'revision_id', 'generation', 'team_id',
+    'definition_version', 'content_sha256', *METRICS, 'source_artifact_id',
+    'source_sha256', 'origin_status', 'documented_source_url', 'source_revision',
+    'license_url', 'attribution', 'source_record_sha256', 'source_line', 'context_valid',
+)
 
 
 def fingerprint(value):
@@ -29,7 +37,7 @@ def serial(value):
     return value
 
 
-def snapshot(teams, aliases, games, seasons):
+def snapshot(teams, aliases, games, seasons, *, player_mappings=None, accepted=None):
     payload = {'version':1, 'kind':'canonical_player_research_identities',
         'seasons':sorted(set(seasons)),
         'teams':sorted([serial(dict(r)) for r in teams], key=lambda r:r['id']),
@@ -39,6 +47,17 @@ def snapshot(teams, aliases, games, seasons):
         'accepted_player_baseline_state':'not_implemented',
         'origin':{'kind':'postgres_read_only','role':'nfl_api','isolation':'REPEATABLE READ',
                   'transaction_read_only':True}}
+    if player_mappings is not None and accepted is not None:
+        payload.update(version=2, player_identity_state='projected',
+                       accepted_player_baseline_state='projected',
+                       player_mappings=sorted(
+                           (serial(dict(row)) for row in player_mappings),
+                           key=lambda row: (row['player_id'], row['namespace'] or '', row['external_id'] or ''),
+                       ),
+                       accepted_player_baseline=sorted(
+                           (serial(dict(row)) for row in accepted),
+                           key=lambda row: (row['player_id'], row['game_id']),
+                       ))
     return {**payload, 'snapshot_sha256':fingerprint(payload)}
 
 
@@ -52,16 +71,34 @@ def read_snapshot(connection, seasons):
         raise ValueError('repeatable_read_required')
     if connection.scalar(text('SELECT current_user = session_user AND current_user = \'nfl_api\'')) is not True:
         raise ValueError('api_role_required')
-    # Refuse to pretend a newly installed player schema is still absent/understood.
-    existing = connection.execute(text("SELECT to_regclass('public.players'), to_regclass('public.player_provider_ids'), to_regclass('public.player_game_stat_revisions')")).one()
-    if any(existing):
-        raise ValueError('player_schema_adapter_review_required')
+    return projected_snapshot(connection, seasons)
+
+
+def projected_snapshot(connection, seasons):
+    """Read canonical content for the exporter or a lock-guarded baseline comparison."""
+    player_schema, identities_view, accepted_view = connection.execute(text("""
+        SELECT to_regclass('public.players'), to_regclass('public.player_identity_export_v1'),
+               to_regclass('public.player_accepted_export_v1')
+    """)).one()
+    if any((player_schema, identities_view, accepted_view)) and not all(
+            (player_schema, identities_view, accepted_view)):
+        raise ValueError('player_export_projections_required')
     teams = connection.execute(select(Team.id,Team.code,Team.name)).mappings().all()
     aliases = connection.execute(select(TeamAlias.provider,TeamAlias.source_team_code,TeamAlias.team_id)).mappings().all()
     games = connection.execute(select(Game.id,Game.provider,Game.source_game_id,Game.season,Game.season_type,
         Game.week,Game.home_team_id,Game.away_team_id,Game.scheduled_kickoff_utc,Game.status,
         Game.source_artifact_id,Game.source_record_sha256,Game.external_ids).where(Game.season.in_(seasons))).mappings().all()
-    return snapshot(teams,aliases,games,seasons)
+    if not player_schema:
+        return snapshot(teams, aliases, games, seasons)
+    mappings = connection.execute(text("""
+        SELECT player_id, namespace, external_id FROM public.player_identity_export_v1
+    """)).mappings().all()
+    columns = ', '.join(f'p.{column}' for column in BASELINE_COLUMNS)
+    accepted = connection.execute(text(f"""
+        SELECT {columns} FROM public.player_accepted_export_v1 p
+        JOIN public.games g ON g.id = p.game_id WHERE g.season = ANY(:seasons)
+    """), {"seasons": list(seasons)}).mappings().all()
+    return snapshot(teams, aliases, games, seasons, player_mappings=mappings, accepted=accepted)
 
 
 def export(settings, seasons):

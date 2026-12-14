@@ -84,17 +84,21 @@ def fetch(url, limit=MAX_BYTES):
 
 
 def metadata(season, get):
+    return release_metadata(METADATA_URL, source_url(season), get)
+
+
+def release_metadata(metadata_url, asset_url, get):
     try:
-        body = get(METADATA_URL, limit=2 * 1024 * 1024)
+        body = get(metadata_url, limit=2 * 1024 * 1024)
     except AcquisitionError as exc:
         return None, str(exc)
     try:
         raw = json.loads(body)
-        assets = [a for a in raw['assets'] if a['name'] == f'stats_team_week_{season}.csv']
+        assets = [a for a in raw['assets'] if a['name'] == asset_url.rsplit('/', 1)[-1]]
         if len(assets) != 1:
             raise ValueError()
         asset = assets[0]
-        if (asset['browser_download_url'] != source_url(season) or type(asset['size']) is not int
+        if (asset['browser_download_url'] != asset_url or type(asset['size']) is not int
                 or not 0 < asset['size'] <= MAX_BYTES or type(asset['id']) is not int
                 or asset['id'] <= 0 or not isinstance(asset['updated_at'], str)):
             raise ValueError()

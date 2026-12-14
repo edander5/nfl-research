@@ -10,7 +10,12 @@ API = 'nfl_api'
 INGEST = 'nfl_ingest'
 SCHEDULE = ('teams', 'team_aliases', 'source_artifacts', 'games')
 STATS = ('team_stats_batches', 'team_stats_pairs', 'team_game_stat_revisions', 'team_stats_accepted', 'team_stats_selection_events')
-TABLES = SCHEDULE + STATS + ('alembic_version',)
+PLAYER_STATS = ('players', 'player_identifiers', 'player_stats_batches',
+    'player_game_stat_revisions', 'player_game_stats_accepted', 'player_game_stat_selection_events')
+PLAYER_FUNCTIONS = {'player_stats_append_only', 'player_stats_check_artifact',
+    'player_stats_check_identifier', 'player_stats_context_valid', 'player_stats_check_revision',
+    'player_stats_lock_selection', 'player_stats_check_selection', 'player_stats_record_selection'}
+TABLES = SCHEDULE + STATS + PLAYER_STATS + ('alembic_version',)
 
 
 # Public projections only: never grant table-wide SELECT on these tables.
@@ -59,7 +64,7 @@ def provision(connection, api_password, ingestion_password):
     if 'team_stats_selection_events' in existing and not connection.scalar(text("SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='team_stats_selection_events' AND column_name='generation')")):
         raise ValueError('existing_unhardened_0002_requires_forward_migration')
     functions = set(connection.scalars(text("SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public'")))
-    if functions - {'team_stats_append_only','team_stats_check_pair','team_stats_check_team','team_stats_check_selection','team_stats_record_selection','team_stats_lock_selection'}:
+    if functions - PLAYER_FUNCTIONS - {'team_stats_append_only','team_stats_check_pair','team_stats_check_team','team_stats_check_selection','team_stats_record_selection','team_stats_lock_selection'}:
         raise ValueError('unexpected_public_functions_review_before_transition')
     if existing - set(TABLES):
         raise ValueError('unexpected_public_tables_review_before_transition')
@@ -90,7 +95,11 @@ def provision(connection, api_password, ingestion_password):
         connection.exec_driver_sql(f'ALTER TABLE public.{table} OWNER TO {OWNER}')
         connection.exec_driver_sql(f'REVOKE ALL ON public.{table} FROM PUBLIC, nfl_api, nfl_ingest')
     # Also revoke prior per-column grants (table-level REVOKE alone is insufficient).
-    for row in connection.execute(text("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('teams','team_aliases','source_artifacts','games','team_stats_batches','team_stats_pairs','team_game_stat_revisions','team_stats_accepted','team_stats_selection_events','alembic_version')")):
+    columns = connection.execute(text(
+        "SELECT table_name, column_name FROM information_schema.columns "
+        "WHERE table_schema='public' AND table_name = ANY(:tables)"
+    ), {"tables": list(TABLES)})
+    for row in columns:
         connection.exec_driver_sql(f'REVOKE ALL ({row.column_name}) ON public.{row.table_name} FROM PUBLIC, nfl_api, nfl_ingest')
     if 'alembic_version' in existing:
         connection.exec_driver_sql('GRANT SELECT ON public.alembic_version TO nfl_api, nfl_ingest')

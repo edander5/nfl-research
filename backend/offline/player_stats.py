@@ -18,6 +18,7 @@ METRICS = ('passing_yards', 'attempts', 'completions', 'passing_tds',
 YARDS = {'passing_yards', 'rushing_yards', 'receiving_yards'}
 CONTEXT = {'game_id', 'season', 'week', 'team', 'opponent_team', 'season_type'}
 NULLS = {'', 'NA', 'NAN', 'NULL'}
+GSIS_ID = re.compile(r'00-\d{7}', re.ASCII)
 STATES = {'OFFENSE_CONFIRMED', 'ST_ONLY_CONFIRMED', 'OTHER_UNIT_CONFIRMED',
           'INACTIVE_REPORTED', 'DNP_REPORTED', 'UNKNOWN'}
 EXITS = {'valid': 0, 'incomplete': 1, 'blocked': 2}
@@ -49,7 +50,7 @@ def official_url(value):
 
 
 class Audit:
-    def __init__(self, manifest, seasons=(), example_limit=5):
+    def __init__(self, manifest, seasons=(), example_limit=5, *, strict_csv=False):
         self.manifest = manifest
         self.seasons = set(seasons)
         self.limit = example_limit
@@ -59,6 +60,7 @@ class Audit:
         self.examples = defaultdict(list)
         self.blocked = False
         self.incomplete = False
+        self.strict_csv = strict_csv
         self.aliases = {team: team for team in TEAM_CODES}
 
     def issue(self, code, *, blocked=False, source=None, line=None, row=None, detail=None):
@@ -75,7 +77,7 @@ class Audit:
                 example['detail'] = str(detail)[:200]
             self.examples[code].append(example)
 
-    def read(self, path, required, kind):
+    def read(self, path, required, kind, *, exact_columns=False):
         path = Path(path)
         source = path.name
         try:
@@ -101,9 +103,10 @@ class Audit:
                                  'usage_scope': 'research_only', 'origin_status':'DECLARED'})
             if kind in ('team_map',):
                 return json.loads(data)
-            reader = csv.DictReader(io.StringIO(data.decode('utf-8-sig'), newline=''))
+            reader = csv.DictReader(io.StringIO(data.decode('utf-8-sig'), newline=''), strict=exact_columns or self.strict_csv)
             header = reader.fieldnames or []
-            if len(header) != len(set(header)) or not required <= set(header):
+            if (len(header) != len(set(header)) or not required <= set(header)
+                    or exact_columns and set(header) != required):
                 raise ValueError('required_or_duplicate_columns')
             result = []
             for line, row in enumerate(reader, 2):
@@ -136,9 +139,14 @@ class Audit:
         return season, stage, week
 
 
-def validate(stats_paths, schedule_path, manifest, *, players_path=None, snaps_paths=(),
-             participation_paths=(), team_map_path=None, seasons=(), example_limit=5, details=None, canonical_aliases=None):
-    audit = Audit(manifest, seasons, example_limit)
+REGISTRY_EXTRACT_COLUMNS = {'gsis_id', 'display_name', 'original_source_line', 'original_record_sha256'}
+
+
+def validate(stats_paths, schedule_path, manifest, *, players_path=None, registry_extract=False, snaps_paths=(),
+             participation_paths=(), team_map_path=None, seasons=(), example_limit=5, details=None, strict_csv=False, canonical_aliases=None):
+    audit = Audit(manifest, seasons, example_limit, strict_csv=strict_csv)
+    if registry_extract and (not players_path or snaps_paths or participation_paths):
+        raise ValueError('registry_extract_requires_weekly_statistics_only')
     if type(manifest.get('version')) is not int or manifest.get('version') != 1:
         audit.issue('unsupported_manifest', blocked=True)
     if canonical_aliases:
@@ -195,14 +203,20 @@ def validate(stats_paths, schedule_path, manifest, *, players_path=None, snaps_p
             audit.issue('ambiguous_schedule_game', blocked=True, row={'game_id':game})
     registry = defaultdict(list)
     pfr = defaultdict(set)
+    registry_rows = []
     if players_path:
-        for source, line, row in audit.read(players_path, {'gsis_id','pfr_id'}, 'players'):
+        if registry_extract:
+            registry_rows = audit.read(players_path, REGISTRY_EXTRACT_COLUMNS,
+                                       'players_gsis_extract', exact_columns=True)
+        else:
+            registry_rows = audit.read(players_path, {'gsis_id','pfr_id'}, 'players')
+        for source, line, row in registry_rows:
             gsis = row['gsis_id']
             if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]{0,63}', gsis):
                 audit.issue('invalid_registry_identity', blocked=True, source=source, line=line, row=row)
                 continue
             registry[gsis].append(row)
-            if row['pfr_id']:
+            if row.get('pfr_id'):
                 pfr[row['pfr_id']].add(gsis)
         for gsis, matches in registry.items():
             if len(matches) != 1:
@@ -255,7 +269,7 @@ def validate(stats_paths, schedule_path, manifest, *, players_path=None, snaps_p
                 counts['unidentified_records'] += 1
                 audit.issue('unidentified_player', source=source, line=line, row=row)
                 continue
-            if not re.fullmatch(r'00-\d{7}', row['player_id']):
+            if not GSIS_ID.fullmatch(row['player_id']):
                 raise ValueError('invalid_player_id')
             if players_path and len(registry.get(row['player_id'], [])) != 1:
                 counts['duplicate_or_ambiguous_records'] += len(registry.get(row['player_id'], [])) > 1
@@ -403,7 +417,8 @@ def validate(stats_paths, schedule_path, manifest, *, players_path=None, snaps_p
             'games_with_participation_evidence':len(participation_games),
             'statistics_games_without_participation_evidence':missing_evidence})
     if details is not None:
-        details.update(statistics=statistics, records=records, events=audit.events)
+        details.update(statistics=statistics, records=records, events=audit.events,
+                       registry_rows=registry_rows)
     status = 'blocked' if audit.blocked else 'incomplete' if audit.incomplete else 'valid'
     return {'version':1,'status':status,'exit_code':EXITS[status],
             'database_identity_verified':False,

@@ -2,7 +2,16 @@
 
 This file governs any AI coding agent working in this repository. Read `README.md`, `docs/product-requirements.md`, `docs/architecture.md`, `docs/decisions.md`, and the currently approved task before action.
 
-## Player identity and candidates — current approved implementation scope
+## Player database foundation — approved implementation scope
+
+Owner approved the six-table player schema, SQLAlchemy models, additive Alembic
+migration, owner-authorized audited retraction, and focused isolated PostgreSQL
+tests. See `docs/player-statistics-schema-design.md`. Player runtime grants,
+identity seeding, import/apply, API activation, participation storage, and
+development or production rollout remain separate approvals. Preserve existing
+schedule/team data and runtime role boundaries.
+
+## Player identity and candidates — prior approved implementation scope
 
 Owner approved a read-only canonical PostgreSQL identity export and deterministic
 prepare-only player-stat candidates. See `docs/player-candidate-preparation.md`.
@@ -10,8 +19,8 @@ Use restricted nfl_api READ ONLY transactions for export; prepare uses pinned lo
 artifacts only. Player identities remain provisional without player tables. No
 accepted records, DDL/migrations, permissions, apply/import commands, overrides,
 frontend, dependencies, production writes or publication changes are authorized.
-Focused tests and read-only integration checks are in scope. Later schema/apply
-work requires separate approval.
+Focused tests and read-only integration checks are in scope. The separately
+approved schema scope is above. Apply work requires separate approval.
 
 ## Offline player validator — prior approved implementation scope
 

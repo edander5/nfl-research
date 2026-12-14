@@ -197,3 +197,17 @@ def test_inputs_changed_during_validation_fail_closed(tmp_path,monkeypatch):
         report=original(*args,**kwargs);s.stats.write_text(s.stats.read_text()+'\n');return report
     monkeypatch.setattr(module,'validate',change_file)
     with pytest.raises(ValueError,match='input_changed_during_prepare'):s.run()
+
+
+@pytest.mark.parametrize("matches,reason", [(0, "missing_canonical_player"), (2, "ambiguous_canonical_player")])
+def test_projected_identity_requires_one_exact_mapping(tmp_path, matches, reason):
+    raw = identity()
+    raw.update(version=2, player_identity_state="projected", accepted_player_baseline_state="projected",
+               accepted_player_baseline=[], player_mappings=[
+                   dict(player_id=str(uuid4()), namespace="gsis", external_id=GSIS)
+                   for _ in range(matches)
+               ])
+    raw["snapshot_sha256"] = digest_payload(raw)
+    result = Setup(tmp_path, identities=raw).run()
+    assert result["proposed_changes"] == []
+    assert result["quarantined_records"][0]["reasons"] == [reason]

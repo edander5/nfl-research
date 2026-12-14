@@ -5,7 +5,68 @@ new dependencies, API routes or apply commands. Sources remain the already
 reviewed nflverse artifacts described in [feasibility](player-stats-feasibility.md)
 and the [offline validator](offline-player-stats-validator.md).
 
-## 1. Read-only canonical export
+## Current projection contract
+
+An export with both approved views present uses snapshot version 2. It reads
+canonical player UUIDs and exact namespaced identifiers, including multiple
+identifiers for one player. Historical team association comes from the team on
+the current revision for each game. There is no inferred roster history.
+The accepted view returns only current pointers in the requested seasons,
+including a generation and null revision for retracted keys. Active pointers
+include twelve typed metrics, definition and content hash, artifact and
+record hashes, source line, and available source URL, attribution, origin,
+license and revision metadata. Raw records, batch evidence, archive paths,
+audit history and earlier revisions are excluded.
+
+The exporter continues to require a real `nfl_api` login and a single PostgreSQL
+REPEATABLE READ / READ ONLY transaction. With no player schema or projection
+views, it emits the legacy provisional version 1. If the player schema exists
+and the projections are absent, incomplete or denied, export fails. An empty
+authorized version-2 baseline is valid and distinct from unavailable access.
+
+Prepare consumes the existing pinned `--identities` input. It matches only
+exact GSIS mappings and verified game/team context. Missing or ambiguous
+mappings, multiple source rows for the same canonical player/game, and drift
+in an existing accepted row's canonical game context go to quarantine.
+Projecting multiple identifier namespaces does not enable name matching
+or automatic cross-provider identity resolution.
+
+| Version-2 action | Meaning |
+|---|---|
+| `new_candidate` | Validated canonical key has no active accepted revision. A retracted key retains its prior selection state and generation. |
+| `correction_candidate` | A known metric or the historical team differs from the current accepted revision. |
+| `unchanged_accepted_record` | Team and metrics match. Changes to source digest, record digest or source line are flagged separately. |
+
+Each comparison with an active pointer retains the current revision and
+generation. The stored revision hash and candidate hash describe different
+artifacts. Classification compares typed fields. Accepted keys missing from
+ready rows are reported within supplied season/stage coverage, without a
+deletion proposal. The legacy `--baseline` option remains an explicitly
+separate prior-candidate comparison for version-1 exports only. Version 2
+still yields prepare-only artifacts and research-use blockers.
+
+### Permission proposal
+
+[Proposed projection SQL](../backend/offline/player_read_projections.sql)
+creates two owner-managed views and grants only SELECT on those views to
+`nfl_api`. Apply it under `nfl_owner` only after separate rollout approval.
+The test fixture applies this SQL inside a disposable PostgreSQL server.
+No migration, provisioner, live grant, base-table grant, or ingestion-role
+access is added by this task. Keep the grants in future provisioning review
+if the views are deployed.
+
+Run the following against a disposable `nfl_research_test` instance as
+described in the [isolated schema validation guide](player-statistics-schema-design.md#8-isolated-postgresql-validation):
+
+```bash
+env RUN_DATABASE_TESTS=1 APP_DB_HOST=127.0.0.1 APP_DB_PORT=55479 \
+  APP_DB_NAME=nfl_research_test APP_DB_USER=postgres \
+  APP_DB_PASSWORD=synthetic_schema_test_only \
+  .venv/bin/pytest backend/tests/test_player_read_projections.py \
+  backend/tests/test_player_candidates.py backend/tests/test_offline_player_stats.py -q
+```
+
+## 1. Original canonical export
 
 `offline.player_identities` uses existing SQLAlchemy models and `make_engine`
 runtime-role checks, but insists on **nfl_api**, never nfl_ingest/owner/admin. It
@@ -21,10 +82,9 @@ or identity. Sorted content has `snapshot_sha256`; it contains no volatile clock
 field. Same relevant database state gives the same export. This is a point-in-time
 identity baseline, not an assurance it will still be current at future apply time.
 
-There are no player identity/stat tables in this repository/database. Export
+In the original, pre-schema configuration, export
 explicitly says `player_identity_state=not_implemented`, empty player mappings,
-and no accepted player baseline. If the expected player tables appear later, the
-exporter stops for adapter review rather than pretend they are absent.
+and no accepted player baseline. See the current projection contract above for the schema-aware version.
 
 With API runtime environment already configured:
 
@@ -101,7 +161,7 @@ unresolved only as research evidence and a readiness blocker, never import permi
 2. Exact `(nflverse, source_game_id)` selects one canonical game. Season/stage/week
    and the two provider-mapped team UUIDs must agree with that game. Missing accepted
    games or ambiguous game IDs are quarantined; no approximate week/name fallback.
-3. GSIS becomes provisional key `nflverse:gsis:<source-id>`, **canonical_player_id=null**.
+3. In version 1, GSIS becomes provisional key `nflverse:gsis:<source-id>`, **canonical_player_id=null**.
    No accepted/proposed random internal UUID is created. Historical team/opponent,
    position and game context are per record; trades never rewrite earlier membership.
 4. A ready **recorded-statistics** row is a unique identified row with all twelve
@@ -116,13 +176,14 @@ unresolved only as research evidence and a readiness blocker, never import permi
    Completion-before-cutoff and historical pregame availability remain explicitly
    unverified. No new cutoff/statistical business rule is introduced.
 
-Prepared candidates have exit **1 / prepared_with_blockers** because internal player
-identity and accepted player baseline are unavailable. Integrity-blocked validator
+Prepared candidates have exit **1 / prepared_with_blockers**. Version 1 lacks
+canonical player identity and an accepted baseline. Version 2 retains the research-only
+admission blocker. Integrity-blocked validator
 results use **2 / blocked**; changed pins, unsupported exports/baselines or I/O failures
 use 2 and may abort before artifact creation. There is no successful-import exit,
 approval token for apply, automatic acceptance or administrative bypass.
 
-## Baseline comparisons
+## Legacy version-1 baseline comparisons
 
 Optional `--baseline PATH --baseline-sha256 REVIEWED_SHA256` compares a pinned prior
 **prepare-only** candidate whose identity/content hashes validate. It is not an
@@ -177,8 +238,10 @@ unchanged-record counts can be certified. A pinned 2024 prior-candidate comparis
 records; it did not establish accepted-data equality. Synthetic correction tests
 exercise changed-value comparisons without modifying accepted records.
 
-Next task **for approval**: review the minimal internal player identity and
-recorded-stat revision/acceptance schema and API privilege boundaries. Do not
-apply migrations or implement/import player records merely because prepare works.
-Participation policy, source-rights restrictions and accepted-baseline handling
-remain explicit gates for any later apply workflow.
+Next task **for approval** is rollout review of the two read-only views and
+their grants against the target environment. Identity seeding, source rights,
+participation policy and an eventual guarded import require separate approval.
+
+The [read-only admission planner](player-identity-admission-planner.md) can review
+an explicitly selected GSIS cohort from the original evidence and a pinned
+version-2 export. Candidate preparation still quarantines unmapped player rows.

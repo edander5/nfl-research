@@ -296,3 +296,16 @@
 .research-outcome-win,.research-outcome-cover { color:var(--positive); }
 .research-outcome-loss,.research-outcome-failure { color:var(--negative); }
 .research-outcome-tie { color:var(--neutral); }
+
+.player-selection .game-research-controls { margin-bottom:0; }
+.player-selection input {
+  width:min(100%, 340px);
+  min-height:40px;
+  border:1px solid var(--border);
+  border-radius:6px;
+  padding:8px 12px;
+  background:var(--card);
+  color:var(--foreground);
+}
+.player-demo-note { color:var(--warning); }
+.player-unclassified { color:var(--link); }

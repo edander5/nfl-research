@@ -320,3 +320,41 @@ The owner approved the React weekly schedule and basic UUID matchup dashboard af
 ## 17. Guarded manual refresh — Task 007
 
 The owner approved [Task 007](agent-task-007.md), a manual default-dry-run source refresh with immutable acquisition receipts, current-DB comparison and explicit review before changing records. [Refresh guide](schedule-refresh.md) documents source metadata verification, score-removal/identity/FINAL hard blockers, snapshot/baseline-specific review and transactional/commit recovery. Operator review permits publishing reported values, not asserting game completion: UNKNOWN remains unchanged and no live/postgame finality is inferred. Actual retrieval time/source URL/measured hash are distinct from publisher update metadata and database observation. All newly acquired artifacts remain DECLARED; publisher-digest matching does not silently authenticate the original mismatching artifact. No schema, frontend or existing API contract changed, and unattended scheduling remains unapproved.
+
+## Pinned 2024 player cohort schedule
+
+On November 23, 2026, the archived `games.csv` was verified as 2,188,859
+bytes with SHA-256
+`66f7a71b12eeb8da8a5c332cfadb245da693aa66e2064fba734983dc41e68fd5`.
+Its pinned manifest identifies the direct `nflverse/nfldata` raw route.
+The receipt's CC BY 4.0 entry does not establish a grant for that route.
+Issue #33 remains open and issue #35 closed without a grant or a refusal.
+Retain the original as historical review evidence under its existing scope.
+The record provides no sufficient basis to use the entire direct capture
+as the retained replay input for the import.
+[Direct-repository license issue](https://github.com/nflverse/nfldata/issues/33) ·
+[Commercial clarification issue](https://github.com/nflverse/nfldata/issues/35)
+
+A separately downloaded comparison copy of the official release
+`games.csv` was 2,191,403 bytes, SHA-256
+`5998f6845540c3222b30c1caa7ef5f37806e5fc0065bde5851e16dbdd567488c`.
+Its header and 7,548 game IDs matched the direct capture. All fields for
+the 285 games in the 2024 season matched exactly, covering all 144 games
+referenced by the 216 reviewed player-game observations. The 109 changed
+records were in 2026. This establishes equivalence for the reviewed season
+and a separate applicable published grant for the release copy. The two
+whole-file hashes differ, and the release URL can serve newer bytes.
+[Exact release download](https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv) ·
+[Schedules release](https://github.com/nflverse/nflverse-data/releases/tag/schedules) ·
+[nflverse license notice](https://github.com/nflverse#licensing)
+
+For a separately approved replacement, preserve the old inputs and reports.
+Use the actual reviewed release copy and create a new manifest with its URL,
+size, digest and attribution. Recompute the identity review and the
+development write proposal, then update the two exact pins in the identity
+development guard only after review. The schedule digest, manifest digest,
+review digests, and any approval records bound to them must be new. The
+weekly CSV and allowlist pins carry over if their bytes are unchanged. A
+fresh read-only baseline is still required. Prepare the statistics plan
+after admission and bind its new archive, manifest, cohort, plan and
+baseline digests in the separate statistics decisions.

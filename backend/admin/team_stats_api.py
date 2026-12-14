@@ -19,7 +19,8 @@ def main(argv=None):
         with engine.begin() as connection:
             if connection.scalar(text('SELECT current_database()')) != 'nfl_research_dev':
                 raise ValueError('database_guard')
-            if connection.scalar(text('SELECT version_num FROM public.alembic_version')) != '0002_team_stats':
+            revision = connection.scalar(text('SELECT version_num FROM public.alembic_version'))
+            if revision not in ('0002_team_stats', '0003_player_stats', '0004_player_identity_sources'):
                 raise ValueError('revision_guard')
             # Fixed NOLOGIN owner; only an administrator/authorized owner can assume it.
             connection.exec_driver_sql('SET LOCAL ROLE nfl_owner')

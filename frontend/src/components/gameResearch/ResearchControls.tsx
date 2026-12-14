@@ -8,7 +8,7 @@ export function RecentGamesSelector({value,onChange}: {value:ResearchWindow;onCh
     {Object.entries(researchWindows).map(([key,label])=><option value={key} key={key}>{key} — {label}</option>)}
   </select></div>;
 }
-export function BettingLineControl({line,onChange,label='Game Total',signed=false}: {signed?:boolean;label?:string;line:string|null;onChange:(value:string|null)=>void}) {
+export function BettingLineControl({line,onChange,label='Game Total',signed=false,help}: {signed?:boolean;label?:string;help?:string;line:string|null;onChange:(value:string|null)=>void}) {
   const [draft,setDraft]=useState(line ?? '');
   const parsed=canonicalLine(draft,signed);
   const change=(value:string|null)=>{setDraft(value ?? '');onChange(value);};
@@ -25,7 +25,7 @@ export function BettingLineControl({line,onChange,label='Game Total',signed=fals
       <button type="submit" className="button" disabled={parsed===undefined}>Apply line</button>
       <button type="button" className="button secondary" onClick={()=>change(null)}>Clear line</button>
     </div>
-    <p id="game-research-line-help">{signed?'Selected-team signed handicap: margin + handicap determines cover. The chart threshold is the negative of this handicap.':'Manual research threshold only; historical reference totals are unchanged.'}</p>
+    <p id="game-research-line-help">{help ?? (signed?'Selected-team signed handicap: margin + handicap determines cover. The chart threshold is the negative of this handicap.':'Manual research threshold only; historical reference totals are unchanged.')}</p>
     {parsed===undefined ? <p role="alert">Enter a line from {signed?'-1,000,000':'0'} to 1,000,000 with up to six decimal places.</p> : parsed!==line && <p role="status">Apply the edited line to update results. Displayed results use {line ?? 'no custom line'}.</p>}
   </form>;
 }

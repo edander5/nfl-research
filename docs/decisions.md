@@ -289,3 +289,253 @@ quarantine unresolved rows. With no player schema or accepted baseline, preserve
 GSIS-based provisional keys and null internal UUIDs. Prior-candidate comparisons
 are explicitly research artifact comparisons, never accepted corrections.
 No apply/DDL/grants or acceptance path. See [contract, commands and integration evidence](player-candidate-preparation.md).
+
+## Decision 87 — Inactive player database foundation
+
+Owner approved the six-table SQLAlchemy/Alembic foundation and isolated PostgreSQL
+tests. The schema reuses canonical games, teams and artifact references, keeps
+the twelve recorded metrics nullable, and requires all twelve for accepted
+selections. Pointer changes record an immutable generation and actor. An
+owner-reviewed retraction clears the pointer and preserves the full chain.
+Player artifact references require safe logical locators and no shared private
+receipt notes. Migration leaves both runtime roles without player table access.
+Identity seeding, candidate/export adapter, player ingestion, API activation,
+participation storage and rollout require separate approval.
+[Schema and isolated validation](player-statistics-schema-design.md).
+
+## Decision 88 — Read-only player baseline reconciliation
+
+Owner approved schema-aware identity and accepted-pointer projections plus
+offline comparison against a pinned export. Use the existing restricted
+read-only transaction and propose two explicit SELECT-only views. Version 2
+separates empty, active and retracted selections, retains provider IDs and
+historical team, and quarantines inconsistent or ambiguous mappings. Version 1
+retains the prior research-only artifact comparison. Projection DDL and grants
+run only in isolated synthetic validation in this task. Live rollout, player
+seeding, import and API activation remain separately gated.
+[Projection and comparison contract](player-candidate-preparation.md).
+
+## Decision 89 — Development player foundation rollout
+
+Owner authorized the development API compatibility rebuild and guarded rollout.
+The verified Compose database `nfl_research_dev` advanced from
+`0002_team_stats` to `0003_player_stats` after a private backup restored
+successfully in network-isolated PostgreSQL. All nine legacy fingerprints
+matched before, after, and on the restored copy. The six player tables are
+empty. Only `nfl_api` has SELECT on the two player projection views. Runtime
+roles have no direct player table access. Health, readiness, seasons, an
+accepted team-stat endpoint, and the restricted player exporter passed.
+Player seeding and import remain separately gated.
+[Verification and recovery procedure](player-database-rollout-readiness.md).
+
+## Decision 90 — Read-only identity admission planning
+
+Owner approved an offline review planner for an explicit GSIS allowlist using
+the existing validator and a pinned version-2 canonical export. Keep one
+cohort entry per GSIS across seasons and teams, require a unique registry
+join and complete canonically corroborated weekly evidence, and quarantine
+conflicts. Bind the source manifest, evidence, allowlist and baseline to a
+reproducible plan digest for private review. Source rights, retention and
+actual identity admission remain separately gated.
+[Planner contract and usage](player-identity-admission-planner.md).
+
+## Minimal GSIS extract for the first private cohort review
+
+The offline planner supports an allowlist-bound CSV containing exact GSIS
+keys and display labels, with an original record ordinal and hash for each
+row. Its pinned manifest binds the extract to a separately selected original
+registry version and a documented private creation and retention decision.
+Duplicate source mappings remain conflicts even when the display labels agree.
+
+The 2026-11-22 review found that nflverse's release policy documents CC BY
+4.0 for its rights in the dataset. The registry build documentation traces
+GSIS and basic player data to upstream sources, and the review found no
+specific upstream clearance covering creation and retention of this extract.
+The real registry was kept out of the review pending that evidence. The
+publisher lists a newer players.csv SHA-256
+`9196f8e58b60648c975c57ea785a4f45c06bcd551271e070efa429182c935166`
+than the audited
+`07d69a7df6fe8ef7e0d104d3414ef145cd4354bd471a4235b05e30800021fe5d`.
+The versions require separate source evidence. See the
+[release metadata](https://github.com/nflverse/nflverse-data/releases/expanded_assets/players),
+[nflverse licensing](https://github.com/nflverse#licensing) and
+[registry contributor guide](https://github.com/nflverse/nflverse-players/blob/master/.github/CONTRIBUTING.md).
+
+## First weekly-only cohort review — owner decision pending
+
+The field-level review traces the GSIS and short label to playstats and the
+display name, position, and position group to the player registry join.
+Published release rights support private evaluation within the rights nflverse
+can grant. Exact upstream permission for durable retention and admission
+remains unresolved. The original pins, development 0004, restricted export
+and deterministic replay were verified. All 12 keys are eligible for review.
+Recommend the exception for the reproduced digest, subject to the owner
+accepting the single-source risk and separately approving source rights.
+[Field review, decision draft and readiness](player-identity-cohort-readiness.md).
+
+## Minimal first-cohort identity storage — proposal v2
+
+The 0004 schema permits a UUID-only player row and an exact GSIS mapping
+with full source provenance. Propose retaining the original evidence checks
+and review digest, omitting the display name from the player insert and
+journal, and narrowing the development writer grant to `players.id`.
+Implementation, field and archive rights, writer provisioning and one-time
+admission remain pending.
+[Versioned proposal and owner decision requirements](player-identity-minimal-admission.md).
+
+The disposable guarded writer now implements the UUID-only write contract
+for both weekly and registry evidence. A v2 approval and confirmation token
+bind the review and write proposal. Pending and verified receipts retain row
+provenance and omit source identity labels. The dedicated writer needs only
+`INSERT (id)` on `players`. The focused disposable PostgreSQL run passed 63
+tests. Development target enablement, grants and admission remain pending.
+[Guarded writer runbook](player-identity-admission-apply.md).
+
+## Guarded development identity target — implemented, rollout pending
+
+The writer accepts an explicit development target for the original weekly-only
+cohort and UUID-only write proposal. It verifies the Compose database service
+and live PostgreSQL identity, and requires an independently pinned policy,
+source-rights, provisioning and one-time admission decision. The admission
+decision binds a single private journal path and time window. The existing
+disposable target retains both evidence modes. Live admission and role grants
+remain pending. The current WSL operator host could inspect Compose but
+could not reach the database container's private address.
+[Development writer and approval contract](player-identity-admission-apply.md#development-target-and-approval-envelope).
+
+## Private WSL runner for development identity admission
+
+The internal Docker Desktop bridge and absent PostgreSQL host publication
+are intentional. WSL operator commands can keep the exact approved database
+endpoint and use a temporary private Unix socket relayed through the
+existing Compose API service. The target checks still bind the database
+server address and the independent read-only verifier. The live read-only
+probe confirmed development 0004 and reproduced the pinned snapshot.
+Data, ACL and role fingerprints matched the trusted rollout evidence.
+[Trusted runner procedure](player-identity-admission-apply.md#development-target-and-approval-envelope).
+
+## Player game-log API foundation
+
+Owner approved a read-only API over current accepted player-game revisions,
+verified in disposable PostgreSQL with synthetic records. Use canonical game
+and historical team IDs, nullable response fields for recorded metrics, and
+independent season and stage filters. The dedicated owner-created projection
+gives `nfl_api` SELECT access to game-log fields without direct player table
+access. This lets charts and future prop research share a stable observation
+contract while preserving the existing acceptance and retraction rules. Live
+projection installation and real data admission remain separately gated.
+[API contract and projection](player-game-log-api.md).
+
+## Canonical player search
+
+The approved search API keeps UUID-only admission and uses a separate read-only
+projection. An owner-managed label list lets the owner clear specific labels
+for display without treating stored legacy names as approved. Player Research
+uses the selected UUID for accepted game logs, with GSIS or UUID as fallback
+labels. Live projection installation and permissions remain separately gated.
+[Search contract and projection](player-game-log-api.md#canonical-player-search).
+
+### Development search activation
+
+The owner approved local activation on `nfl_research_dev` after a verified
+backup and disposable restore. The rollout installed the search view, empty
+approved-label table, and narrow SELECT grant at the existing 0004 revision.
+Existing records and permissions matched the baseline. Live search starts
+with empty results pending a separate identity admission decision.
+[Development verification](player-game-log-api.md#development-search-activation).
+
+## Guarded player-statistics importer foundation
+
+The importer replays the existing offline validator and candidate
+reconciliation against a pinned v2 snapshot, requires separately pinned
+source-use and one-time approval records, and applies only to disposable
+PostgreSQL with synthetic evidence. A dedicated writer uses a narrow
+owner-owned import selection function to preserve the existing game lock,
+revision checks and trigger-generated audit history without game or direct
+selection-table write privileges. Real source rights, a development-specific
+approval contract, writer provisioning and real admission remain separately
+gated. [Importer workflow and rollout](player-statistics-import.md).
+
+### Guarded development player-statistics target
+
+The owner approved development-target support and synthetic disposable
+verification. Development requires explicit target selection, the identity
+runner's private Compose relay, and separate source-use, writer-provisioning
+and one-time statistics-import decisions bound to a single review and journal.
+The dedicated writer and independent API connections verify the target and
+effective role boundaries. Installing the function or grants in live
+development, issuing the writer credential, and importing real rows each
+remain gated by the rollout procedure.
+[Development import contract](player-statistics-import.md#development-target-and-approval-records).
+
+### Cohort-scoped player-statistics preparation
+
+An independently pinned exact GSIS allowlist limits selection from the
+original captured weekly bytes after file-wide validation. Weekly-only
+preparation uses canonical UUIDs from the v2 baseline without registry
+input. Selected row failures block apply and other row findings are
+reported separately. All approval records bind the allowlist, and apply
+replays the same evidence against the current baselines under the shared
+lock. Real identity admission, source rights and real statistics apply
+remain separate decisions.
+[Scoped workflow](player-statistics-import.md#cohort-scoped-preparation).
+
+### Private nflverse use for the first 2024 cohort
+
+The owner approved a limited private-use standard for the 12-player
+development cohort. The applicable published terms may support an
+evidence-backed source-use decision with documented owner acceptance of
+residual upstream uncertainty. Each workflow retains its own pinned
+source-use record. Known restrictions and missing evidence for a specific
+input still block affected uses. Keep attribution and raw evidence in the
+private archive, limit API exposure, and review public use separately.
+The existing writer, backup, one-time approval and database integrity
+controls continue to apply.
+
+The original raw schedule capture remains historical evidence. The
+reviewed official schedules-release copy matches every 2024 game field
+and has its own published license basis. Its full-file hash differs.
+Approve and re-pin the replacement before either writing workflow.
+[Approved policy](player-identity-admission-policy.md#approved-private-use-for-the-first-2024-cohort) ·
+[Schedule comparison and affected pins](schedule-data-contract.md#pinned-2024-player-cohort-schedule).
+
+### Official schedule pin for the first 2024 identity cohort
+
+The owner approved the exact schedules-release capture with SHA-256
+`5998f6845540c3222b30c1caa7ef5f37806e5fc0065bde5851e16dbdd567488c`
+for future replay. All 285 schedule rows for 2024 matched. Two offline
+planner runs produced identical reports with the same 12 GSIS keys and
+216 selected rows, zero selected quarantines, and the same restricted
+canonical snapshot. The legacy direct capture and its original review
+remain historical evidence.
+
+| Binding | SHA-256 |
+| --- | --- |
+| Replacement manifest | `b6e2494ba8b834f128a595e0c9eeffcac516070d37dd720960911bfc4daec622` |
+| Identity review | `0160fc7698b3036c56ccce730e6ef9496a04fa80635d23f8e817db88286e9e61` |
+| Version-2 UUID-only write proposal | `22133d2bb368550e556fdc62d1bfc42490614f25b50266586550722f8299ce79` |
+
+The development admission guard pins the new review and proposal. The
+weekly file and 12-key allowlist retain their original pins. The four
+separate owner decisions and envelope remain unsigned, and no writer
+access or data changes were authorized in this task.
+[Source comparison and historical input](schedule-data-contract.md#pinned-2024-player-cohort-schedule).
+
+### Historical player backfill completed and verified — 2026-12-14
+
+Owner approval covered temporary restricted development writers and the
+pinned December 12 historical cohort. Both phases committed and verified.
+The [recovery review](routine-player-data-ingestion.md#development-backfill-verification--2026-12-14)
+confirmed an unchanged replay after interruption, so no repeat import or
+rollback was required. Historical evidence was scoped to the included
+games. Schedule finality and routine FINAL-only safeguards remain unchanged.
+Display-name publication and future writes require separate decisions.
+
+### Private development player search labels — December 14, 2026
+
+The owner requested name search for the imported cohort. Reuse the pinned
+weekly display names and existing owner-managed search-label table to keep
+canonical identity, statistical revisions and runtime grants unchanged.
+The [completed name search](player-game-log-api.md#development-name-search--december-14-2026)
+covers private research only. This does not authorize public redistribution,
+automatic name changes or additional player fields.

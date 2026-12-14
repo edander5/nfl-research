@@ -7,3 +7,13 @@ from app.models.team_stats import (
 )
 
 __all__ += ["TeamStatsBatch", "TeamStatsPair", "TeamGameStatRevision", "TeamStatsSelectionEvent", "TeamStatsAccepted"]
+
+from app.models.player_stats import (
+    Player, PlayerIdentifier, PlayerStatsBatch, PlayerGameStatRevision,
+    PlayerGameStatsAccepted, PlayerGameStatSelectionEvent,
+)
+
+__all__ += [
+    "Player", "PlayerIdentifier", "PlayerStatsBatch", "PlayerGameStatRevision",
+    "PlayerGameStatsAccepted", "PlayerGameStatSelectionEvent",
+]
