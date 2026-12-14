@@ -539,3 +539,11 @@ canonical identity, statistical revisions and runtime grants unchanged.
 The [completed name search](player-game-log-api.md#development-name-search--december-14-2026)
 covers private research only. This does not authorize public redistribution,
 automatic name changes or additional player fields.
+
+### Position filters and player interface — December 14, 2026
+
+Use a consistent weekly position matched by exact GSIS ID for private
+display and metric selection. Preserve the unfiltered API and all stored
+statistics. The [position-aware dashboard](player-game-log-api.md#position-aware-player-research--december-14-2026)
+uses live data exclusively. Repeated methodology text moves into disclosures.
+Logo files require independent rights review before inclusion.

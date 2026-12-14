@@ -9,14 +9,15 @@ from app.schemas.player_stats import PlayerGameLogFilters, PlayerSearchFilters
 
 # Prefer exact GSIS matches and collapse multiple GSIS keys to one result per UUID.
 PLAYER_SEARCH = text("""
-    SELECT player_id, gsis_id, display_name, display_name IS NOT NULL AS display_label_available
+    SELECT player_id, gsis_id, display_name, position, display_name IS NOT NULL AS display_label_available
     FROM (
-        SELECT DISTINCT ON (player_id) player_id, gsis_id, display_name,
+        SELECT DISTINCT ON (player_id) player_id, gsis_id, display_name, position,
                CASE WHEN gsis_id = :search THEN 0 ELSE 1 END AS match_rank
         FROM public.player_search_v1
-        WHERE player_id = :player_id
+        WHERE (NOT :offense_only OR position IN ('QB','RB','FB','WR','TE'))
+          AND (player_id = :player_id
            OR gsis_id = :search
-           OR (:player_id IS NULL AND strpos(lower(display_name), lower(:search)) > 0)
+           OR (:player_id IS NULL AND strpos(lower(display_name), lower(:search)) > 0))
         ORDER BY player_id, match_rank, gsis_id COLLATE "C" NULLS LAST
     ) AS matches
     ORDER BY match_rank, lower(display_name) COLLATE "C" NULLS LAST, player_id
@@ -63,6 +64,7 @@ class PlayerStatsRepository:
         return self.session.execute(PLAYER_SEARCH, {
             "player_id": player_id,
             "search": filters.search,
+            "offense_only": filters.offense_only,
             "limit": filters.limit + 1,
         }).mappings().all()
 

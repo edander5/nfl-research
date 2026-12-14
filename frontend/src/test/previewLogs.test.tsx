@@ -59,7 +59,7 @@ const dataRows = (name='Synthetic Away') => within(card(name)).getAllByRole('row
 it('renders two separate compact cards with badges, season labels and seven columns', async () => {
   open(); await screen.findByRole('table',{name:/Synthetic Away/});
   expect(screen.getAllByRole('article')).toHaveLength(2);
-  expect(within(card()).getByRole('img')).toHaveAccessibleName(/badge; logo unavailable/);
+  expect(within(card()).getByRole('heading')).toHaveTextContent('Synthetic Away');
   expect(within(card()).getByText('2026 · Regular season')).toBeInTheDocument();
   expect(within(card()).getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(['WK','OPP','SCORE','SPREAD','TOTAL','PASS','RUSH']);
   expect(screen.getAllByRole('region',{name:/game log table/})).toHaveLength(2);
@@ -69,9 +69,9 @@ it('sorts newest first, orients opponents/scores, and preserves NET and zero rus
   open(); await screen.findByRole('table',{name:/Synthetic Away/});
   expect(dataRows().map(row=>within(row).getByRole('rowheader').textContent)).toEqual(['3','2','1']);
   const cells=within(dataRows()[0]).getAllByRole('cell');
-  expect(cells[0]).toHaveTextContent('@ OPP'); expect(cells[1]).toHaveTextContent('27–20');
+  expect(cells[0]).toHaveTextContent('@ Synthetic opponent'); expect(cells[1]).toHaveTextContent('27–20');
   expect(cells[4]).toHaveTextContent('195'); expect(cells[5]).toHaveTextContent('0');
-  expect(within(dataRows('Synthetic Home')[0]).getAllByRole('cell')[0]).toHaveTextContent('vs OPP');
+  expect(within(dataRows('Synthetic Home')[0]).getAllByRole('cell')[0]).toHaveTextContent('vs Synthetic opponent');
 });
 it('displays API results without recalculating, including green win, red loss and neutral push', async () => {
   // LOSS intentionally contradicts the displayed score: the UI must preserve API results.

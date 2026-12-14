@@ -1,3 +1,4 @@
+import { TeamMark } from './TeamMark';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { research } from '../api/research';
@@ -41,7 +42,9 @@ export function MatchupComparison({ game }: { game: Game }) {
     {!valid ? <Empty title="Comparison selection unavailable"><p>Choose a supported season stage.</p><button className="button" onClick={() => move(null)}>Use game's stage</button></Empty> : <>
       {query.isError && <ResearchFailure stale={!!query.data} retry={() => void query.refetch()} />}
       {query.isPending ? <Loading label="Loading matchup comparison…" /> : query.data && <>
-        <p className="coverage-note">{game.season} · {stageLabels[stage]} · {query.data.meta.accepted_games} accepted / {query.data.meta.scheduled_games} stored schedule games. {query.data.meta.coverage_complete_for_stored_schedule ? 'Stored schedule covered.' : 'Partial or unavailable coverage; future games may be included in missing coverage.'}</p>
+<details className="policy"><summary>Data &amp; methodology</summary>        <p className="coverage-note">{game.season} · {stageLabels[stage]} · {query.data.meta.accepted_games} accepted / {query.data.meta.scheduled_games} stored schedule games. {query.data.meta.coverage_complete_for_stored_schedule ? 'Stored schedule covered.' : 'Partial or unavailable coverage; future games may be included in missing coverage.'}</p>
+        <p className="coverage-note">Ranks come directly from the full league API population, including competition ties. Display averages are rounded to one decimal; each metric uses only games with non-null values. Missing values are not zero. There is no overall rank.</p>
+</details>
         {!query.data.data.some(category => category.teams.some(row => row.team.id === game.away_team.id || row.team.id === game.home_team.id)) ? <Empty title="No matchup ranking records available"><p>Neither team has ranking records for this selection.</p></Empty> : <div className="research-table-wrap comparison-table-wrap" role="region" aria-label="Matchup rankings comparison" tabIndex={0}>
           <table className="research-table comparison-table"><caption>{game.season} · {stageLabels[stage]} · Current accepted season ranks, not pregame ranks</caption><thead><tr><th scope="col">Matchup</th><th scope="col">Offense</th><th scope="col">Opposing defense</th></tr></thead>
           <tbody>{([
@@ -51,16 +54,15 @@ export function MatchupComparison({ game }: { game: Game }) {
             [game.home_team, game.away_team, 'rushing_offense', 'rushing_defense'],
           ] as const).map(([offense, defense, offenseCategory, defenseCategory], index) => {
             const metric = (team: typeof offense, category: Category) => <>
-              <Link to={teamLink(team.id)}>{team.name} ({team.code})</Link>
+              <Link to={teamLink(team.id)}><TeamMark team={team}/></Link>
               <small className="cell-note">{categories[category].label}</small>
               <small className="cell-note">{categories[category].metric}</small>
               <small className="cell-note">{categories[category].direction}</small>
               <TeamMetric row={query.data.data.find(item => item.category === category)?.teams.find(row => row.team.id === team.id)} />
             </>;
-            return <tr key={index}><th scope="row">{offense.code} {offenseCategory === 'passing_offense' ? 'passing' : 'rushing'} offense vs. {defense.code} defense</th><td>{metric(offense, offenseCategory)}</td><td>{metric(defense, defenseCategory)}</td></tr>;
+            return <tr key={index}><th scope="row"><TeamMark team={offense}/> {offenseCategory === 'passing_offense' ? 'passing' : 'rushing'} offense vs. <TeamMark team={defense}/> defense</th><td>{metric(offense, offenseCategory)}</td><td>{metric(defense, defenseCategory)}</td></tr>;
           })}</tbody></table>
         </div>}
-        <p className="coverage-note">Ranks come directly from the full league API population, including competition ties. Display averages are rounded to one decimal; each metric uses only games with non-null values. Missing values are not zero. There is no overall rank.</p>
         <button className="button secondary" disabled={query.isFetching} onClick={() => void query.refetch()}>{query.isFetching ? 'Checking comparison…' : 'Refresh comparison'}</button>
       </>}
     </>}

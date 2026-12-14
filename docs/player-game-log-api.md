@@ -135,3 +135,25 @@ Seven synthetic label tests and 234 frontend tests passed, along with
 type checking and the production build. Live Chrome verified three named
 players, partial searches, UUID refresh, all twelve charts, all four sample
 windows, a manual line with a push and an empty postseason.
+
+### Position-aware player research — December 14, 2026
+
+The development search view now also exposes nullable position from the
+owner-managed search labels. The original private weekly capture supplied
+one consistent position per exact GSIS ID across all 2,546 admitted players.
+A verified backup preceded the transactional label extension. The complete
+identity and accepted statistics snapshot remained unchanged.
+
+The search API defaults to all positions. The dashboard sends
+`offense_only=true` to filter before limiting results to 20. This covers
+97 quarterbacks, 200 running backs, eight fullbacks, 315 wide receivers
+and 173 tight ends. Search results show name and position. IDs stay
+internal. Demo data is confined to tests. QBs see passing and rushing,
+RBs and FBs rushing and receiving, and WRs and TEs receiving only.
+Historical data remains available through the unfiltered API.
+The updated installation SQL describes fresh installations. Do not rerun
+CREATE TABLE on the existing development database.
+
+Team displays support approved local PNGs in frontend/src/logos named
+by the canonical team code. No official logo rights were established.
+Full names and compact chart nicknames serve as fallbacks.

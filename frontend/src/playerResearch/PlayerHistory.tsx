@@ -1,3 +1,4 @@
+import { TeamMark } from '../components/TeamMark';
 import { useState } from 'react';
 import type { PlayerGame, PlayerMetric } from '../api/playerGames';
 import { gameDate, playerHistory, resultColors } from './history';
@@ -8,45 +9,42 @@ type History = ReturnType<typeof playerHistory>;
 const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 });
 const decimal = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
 
-export function PlayerHistory({ games, metric, label, columns, line, demo }: {
+export function PlayerHistory({ games, metric, label, columns, line }: {
   games: PlayerGame[];
   metric: PlayerMetric;
   label: string;
   columns: MetricColumn[];
   line: number | null;
-  demo: boolean;
 }) {
   const history = playerHistory(games, metric, line);
   const { rows, recorded, average, over, under, push } = history;
   const rate = (count: number) => line === null || recorded === 0 ? '—' : percent.format(count / recorded);
   const count = (value: number) => line === null ? '—' : value;
-  const source = demo ? 'Synthetic demo' : 'Accepted records';
+  const source = "Player";
   const orderedColumns: MetricColumn[] = [[metric, label], ...columns.filter(([key]) => key !== metric)];
   return <>
     <div className="game-research-summary" aria-label={`${source} statistics summary`}>
       <div><span>Over</span><strong>{rate(over)}</strong><small>{count(over)} over</small></div>
       <div><span>Under</span><strong>{rate(under)}</strong><small>{count(under)} under</small></div>
       <div><span>Average {label.toLowerCase()}</span><strong>{average === null ? '—' : decimal.format(average)}</strong><small>{count(push)} {line !== null && push === 1 ? 'push' : 'pushes'}</small></div>
-      <p className="coverage-note">{recorded} of {rows.length} games have a recorded value. {line === null
-        ? 'Apply a line to calculate hit rates.'
-        : `Hit-rate denominator: ${recorded} recorded values, including pushes.`}</p>
+      <small>{recorded} games</small>
     </div>
     <PlayerChart rows={rows} line={line} label={label} source={source} />
-    <div className="research-table-wrap game-research-log" role="region" aria-label={`${source} player game log`} tabIndex={0}>
+    <div className="research-table-wrap game-research-log" role="region" aria-label={`${source} game log`} tabIndex={0}>
       <table className="research-table">
-        <caption>{source} · Historical game log · newest first, undated games last</caption>
+        <caption>{source} · Game log</caption>
         <thead><tr>
           <th scope="col">Game date</th><th scope="col">Opponent</th><th scope="col">Historical team</th>
           {orderedColumns.map(([key, name]) => <th scope="col" key={key}>{name}</th>)}
-          <th scope="col">At custom line</th>
+          <th scope="col">Result</th>
         </tr></thead>
         <tbody>{[...rows.filter(row => gameDate(row.game)).reverse(), ...rows.filter(row => !gameDate(row.game))].map(({ game, result }) =>
           <tr key={game.game_id}>
             <th scope="row">{gameDate(game) ?? 'Date unavailable'}</th>
-            <td>{game.side === 'HOME' ? 'vs' : 'at'} {game.opponent.name} ({game.opponent.code})</td>
-            <td>{game.team.name} ({game.team.code})</td>
-            {orderedColumns.map(([key]) => <td key={key} className={key === metric ? 'font-semibold' : undefined}>{game[key] ?? 'Unavailable'}</td>)}
-            <td className={resultColors[result]}>{result}</td>
+            <td>{game.side === 'HOME' ? 'vs' : 'at'} <TeamMark team={game.opponent}/></td>
+            <td><TeamMark team={game.team}/></td>
+            {orderedColumns.map(([key]) => <td key={key} className={key === metric ? 'font-semibold' : undefined}>{game[key] ?? '—'}</td>)}
+            <td className={resultColors[result]}>{result === 'No line' || result === 'Unavailable' ? '—' : result}</td>
           </tr>)}</tbody>
       </table>
     </div>
@@ -66,7 +64,7 @@ function PlayerChart({ rows, line, label, source }: {
   const max = Math.ceil(ceiling / step) * step;
   const ticks = Array.from({ length: (max - min) / step + 1 }, (_, index) => min + index * step);
   const left = 70;
-  const width = Math.max(560, rows.length * 58 + left + 16);
+  const width = Math.max(560, rows.length * 78 + left + 16);
   const spacing = (width - left - 16) / rows.length;
   const y = (value: number) => 213 - (value - min) / (max - min) * 174;
   const baseline = y(0);
@@ -76,7 +74,7 @@ function PlayerChart({ rows, line, label, source }: {
   return <figure className="historical-chart">
     <figcaption>{source} · {label} by game</figcaption>
     <p className="research-chart-legend">
-      <span className={resultColors.Over}>Over</span> · <span className={resultColors.Under}>Under</span> · Push · Dashed marker for a missing value
+      <span className={resultColors.Over}>Over</span> · <span className={resultColors.Under}>Under</span> · Push
     </p>
     <div className="historical-chart-scroll" role="region" aria-label="Player history chart" tabIndex={0}>
       <svg viewBox={`0 0 ${width} 267`} style={{ minWidth: width }} role="group" aria-label={`${source} · ${label} history`}>
@@ -99,12 +97,12 @@ function PlayerChart({ rows, line, label, source }: {
             <title>{details(row)}</title>
             <rect x={center - 15} y={top} width={30} height={height} className={value === null ? 'research-missing-bar' : undefined} />
             <text x={center} y={top - 5} textAnchor="middle">{value ?? '—'}</text>
-            <text x={center} y={233} textAnchor="middle">{game.opponent.code}</text>
+            <TeamMark team={game.opponent} x={center} y={233}/>
             <text x={center} y={250} textAnchor="middle">{gameDate(game)?.slice(5) ?? 'Undated'}</text>
           </g>;
         })}
       </svg>
     </div>
-    <p className="research-chart-detail" aria-live="polite">{active ? details(active) : 'Hover over or focus a game to see its details.'}</p>
+    <p className="research-chart-detail" aria-live="polite">{active ? details(active) : ''}</p>
   </figure>;
 }

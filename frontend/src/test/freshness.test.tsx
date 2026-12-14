@@ -120,6 +120,6 @@ describe('refresh history panel', () => {
     render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/schedule/2026/REG/1']}><App /></MemoryRouter></QueryClientProvider>);
     expect(await screen.findByText('Synthetic Away')).toBeInTheDocument();
     expect(await screen.findByText(/Refresh history is unavailable/)).toBeInTheDocument();
-    expect(screen.getByText('UNKNOWN · Finality unverified')).toBeInTheDocument();
+    expect(screen.getByText('Reported')).toBeInTheDocument();
   });
 });

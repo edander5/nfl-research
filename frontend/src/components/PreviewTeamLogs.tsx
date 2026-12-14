@@ -1,3 +1,4 @@
+import { TeamMark } from './TeamMark';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -52,7 +53,7 @@ function LogRow({ row, currentId }: { row: TeamGameStats; currentId: string }) {
     if (!(event.target as HTMLElement).closest('a,button')) navigate(href);
   }}>
     <th scope="row"><Link to={href} aria-label={`View week ${row.week}, ${row.team.code} ${row.side === 'AWAY' ? 'at' : 'vs'} ${row.opponent.code}`}>{row.week}</Link></th>
-    <td><Link to={href} className="log-opponent">{row.side === 'AWAY' ? '@' : 'vs'} <strong>{row.opponent.code}</strong></Link></td>
+    <td><Link to={href} className="log-opponent">{row.side === 'AWAY' ? '@' : 'vs'} <TeamMark team={row.opponent}/></Link></td>
     <td><span className="log-score">{numeric(row.reported_points_scored)}–{numeric(row.reported_points_allowed)}</span><small className="log-finality">{final ? 'FINAL · Evidence' : 'UNKNOWN · Unverified'}</small></td>
     <td>{query.isPending ? <span aria-label="Loading reference spread">…</span> : <Outcome value={spread}/>}{query.isError && <button className="log-market-retry" onClick={() => void query.refetch()}>Retry W{row.week} markets</button>}</td><td>{query.isPending ? <span aria-label="Loading reference total">…</span> : <Outcome value={total} total/>}</td>
     <td>{numeric(row.net_passing_yards)}</td><td>{numeric(row.rushing_yards)}</td>
@@ -68,7 +69,7 @@ function TeamLogCard({ team, game }: { team: Team; game: Game }) {
   const activePage = Math.min(page, pages - 1);
   const rows = query.data?.slice(activePage * PAGE_SIZE, (activePage + 1) * PAGE_SIZE) ?? [];
   return <article className="preview-log-card" aria-label={`${team.name} game log`}>
-    <header className="preview-log-header"><span className="log-team-badge" role="img" aria-label={`${team.name} abbreviation badge; logo unavailable`}>{team.code}</span><div><p>{game.season} · {stageLabels[game.season_type]}</p><h3>{team.name}</h3><span>TEAM GAME LOG</span></div><span className="log-side-label">{team.id === game.away_team.id ? 'AWAY' : 'HOME'}</span></header>
+    <header className="preview-log-header"><div><p>{game.season} · {stageLabels[game.season_type]}</p><h3><TeamMark team={team}/></h3><span>TEAM GAME LOG</span></div><span className="log-side-label">{team.id === game.away_team.id ? 'AWAY' : 'HOME'}</span></header>
     {query.isError && <div role="alert" className="log-state"><p>{query.data ? 'Reload failed; showing previous records.' : 'Game logs could not be loaded.'}</p><button className="text-link" onClick={() => void query.refetch()}>Retry {team.code} game logs</button></div>}
     {query.isPending ? <Loading label={`Loading ${team.code} game logs…`}/> : query.data && <>
       {!rows.length ? <p className="log-state">No accepted team statistics for this season and stage.</p> : <div className="preview-log-scroll" role="region" aria-label={`${team.name} game log table`} tabIndex={0}>
@@ -82,7 +83,7 @@ function TeamLogCard({ team, game }: { team: Team; game: Game }) {
 
 export function PreviewTeamLogs({ game }: { game: Game }) {
   return <section className="preview-team-logs" aria-labelledby="team-logs-title"><div className="section-heading"><div><p className="eyebrow">{game.season} / {stageLabels[game.season_type]}</p><h2 id="team-logs-title">Team Game Logs</h2></div></div>
-    <p className="log-policy">Scores are source-reported. Spread and total indicators are provisional backend comparisons of unverified nflverse reference lines, not settled bets or verified pregame lines. Sportsbook/quote time are unknown; open a game for market provenance. ✓ win/cover · ✕ loss · P push · ? undetermined · — unavailable.</p>
+    <details className="policy"><summary>Data &amp; methodology</summary><p className="log-policy">Scores are source-reported. Spread and total indicators are provisional backend comparisons of unverified nflverse reference lines, not settled bets or verified pregame lines. Sportsbook/quote time are unknown; open a game for market provenance. ✓ win/cover · ✕ loss · P push · ? undetermined · — unavailable.</p></details>
     <div className="preview-log-grid">{[game.away_team, game.home_team].map(team => <TeamLogCard key={`${team.id}-${game.season}-${game.season_type}`} team={team} game={game}/>)}</div>
   </section>;
 }

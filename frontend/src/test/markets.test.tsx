@@ -51,9 +51,9 @@ it('does not infer completion from reported scores or change the Game Preview co
   open(undefined, true); await screen.findByRole('table', { name: /Unverified source references/ });
   expect(screen.getByRole('heading', { name: /Game preview/ })).toBeInTheDocument();
   expect(screen.getByText('Historical pregame rankings unavailable')).toBeInTheDocument();
-  expect(screen.getAllByText('Reported scores · Finality unverified').length).toBeGreaterThan(0);
+  expect(screen.getAllByText('Reported').length).toBeGreaterThan(0);
   expect(screen.getByText(/Stored status: UNKNOWN/)).toBeInTheDocument();
-  expect(screen.queryByText('Confirmed final scores')).not.toBeInTheDocument();
+  expect(screen.queryByText('Final')).not.toBeInTheDocument();
 });
 it('shows unavailable market data', async () => {
   open(() => json(noMarkets())); expect(await screen.findByText('Market data unavailable')).toBeInTheDocument();

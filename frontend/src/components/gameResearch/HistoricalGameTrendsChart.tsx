@@ -1,3 +1,4 @@
+import { TeamMark } from '../TeamMark';
 import { observationPoints, marketLabel, isMarginMarket, metricLabel } from '../../api/gameResearch';
 import type { ResearchMarket } from '../../api/gameResearch';
 import { useId, useState } from 'react';
@@ -41,7 +42,7 @@ export function HistoricalGameTrendsChart({observations,line,side,market='GAME_T
           return <g key={row.game_id} data-game-id={row.game_id} className={`research-bar research-outcome-${label.toLowerCase()}`} tabIndex={0} role="img" aria-label={details} onFocus={()=>setActive(row.game_id)} onMouseEnter={()=>setActive(row.game_id)}>
             <title>{details}</title><rect x={x} width={spacing*0.7} y={points===null?baseline-8:points===0?baseline-2:Math.min(baseline,y(points))} height={points===null?8:Math.max(2,Math.abs(baseline-y(points!)))} className={points===null?'research-missing-bar':undefined}/>
             <text x={x+spacing*0.35} y={points===null?baseline-14:points!<0?Math.min(bottom-8,y(points!)+14):Math.max(14,y(points!)-6)} textAnchor="middle">{points ?? '—'}</text>
-            <text x={x+spacing*0.35} y={bottom+18} textAnchor="middle">{row.opponent.code}</text><text x={x+spacing*0.35} y={bottom+34} textAnchor="middle">{row.scheduled_kickoff_utc?.slice(5,10)}</text>
+            <TeamMark team={row.opponent} x={x+spacing*0.35} y={bottom+18}/><text x={x+spacing*0.35} y={bottom+34} textAnchor="middle">{row.scheduled_kickoff_utc?.slice(5,10)}</text>
           </g>;
         })}
       </svg>

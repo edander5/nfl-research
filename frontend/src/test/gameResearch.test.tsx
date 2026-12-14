@@ -183,7 +183,7 @@ it('keeps other preview sections and navigation intact during research failures,
   await screen.findByRole('region',{name:'Game Total Research'});
   await within(section()).findByRole('alert');
   for(const name of ['Team Game Logs','Current accepted season comparison','Team Performance Trends','Game Betting Markets'])expect(screen.getByRole('heading',{name})).toBeInTheDocument();
-  expect(screen.getByText('Reported scores · Finality unverified')).toBeInTheDocument();
+  expect(screen.getByText('Reported')).toBeInTheDocument();
   expect(screen.getByRole('link',{name:'← Back to schedule'})).toHaveAttribute('href','/schedule/2026/REG/1');
   fail=false;fireEvent.click(screen.getByRole('button',{name:'Retry Game Total research'}));await loaded();
 });

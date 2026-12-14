@@ -1,3 +1,4 @@
+import { TeamMark } from './TeamMark';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { research } from '../api/research';
@@ -18,7 +19,7 @@ type TrendsQuery = ReturnType<typeof useTrends>;
 function TeamStatus({ team, query, window }: { team: Team; query: TrendsQuery; window: TrendWindow }) {
   const response = query.data;
   return <article className="trends-team-status" aria-label={`${team.name} trend status`}>
-    <h3>{team.name} <span>({team.code})</span></h3>
+    <h3><TeamMark team={team}/></h3>
     {query.isPending ? <Loading label={`Loading ${team.code} trends…`}/> : <>
       {query.isError && <div role="alert" className="error-panel"><strong>{response ? 'Reload failed; showing previously loaded trends.' : `${team.code} trends could not be loaded.`}</strong>
         <button className="button secondary" onClick={() => void query.refetch()}>Retry {team.code} trends</button></div>}
@@ -30,7 +31,7 @@ function TeamStatus({ team, query, window }: { team: Team; query: TrendsQuery; w
             <button className="text-link" disabled={query.isFetching} onClick={() => void query.refetch()}>{query.isFetching ? `Checking ${team.code} trends…` : `Refresh ${team.code} trends`}</button>
           </>}
         {(response.meta.excluded_unknown_kickoff_games > 0 || response.meta.scheduled_games_without_accepted_statistics > 0) &&
-          <p className="coverage-note">{response.meta.excluded_unknown_kickoff_games} accepted games excluded for unknown kickoff · {response.meta.scheduled_games_without_accepted_statistics} stored games in scope without accepted statistics. Missing games are not zeroes.</p>}
+          <details className="policy"><summary>Data &amp; methodology</summary><p className="coverage-note">{response.meta.excluded_unknown_kickoff_games} accepted games excluded for unknown kickoff · {response.meta.scheduled_games_without_accepted_statistics} stored games in scope without accepted statistics. Missing games are not zeroes.</p></details>}
       </>}
     </>}
   </article>;
@@ -41,7 +42,7 @@ function Metric({ team, query, metric, label, points }: {
 }) {
   const available = query.data && query.data.data.eligible_game_count > 0 && !query.data.meta.unavailable_reason;
   return <>
-    <strong>{team.name} ({team.code})</strong><small className="cell-note">{label}</small>
+    <strong><TeamMark team={team}/></strong><small className="cell-note">{label}</small>
     {query.isPending ? <span>Loading…</span> : !available || !metric ? <span className="trends-unavailable">{query.isError ? 'Trends unavailable' : 'No eligible sample'}</span> : <>
       <span className="trends-value">{metric.average === null ? <span aria-label="Statistic unavailable">—</span> : numeric(metric.average, 1)} <small>{points ? 'pts / game' : 'yds / game'}</small></span>
       <small className="cell-note">{metric.games_with_values} of {query.data!.data.eligible_game_count} games{metric.games_with_values < query.data!.data.eligible_game_count ? ' · Partial metric sample' : ''}</small>
@@ -63,7 +64,6 @@ export function TeamPerformanceTrends({ game }: { game: Game }) {
         {Object.entries(windows).map(([value, label]) => <option key={value} value={value}>{value} — {label}</option>)}
       </select></div>
     </div>
-    <p className="coverage-note">Matchup-specific trends use currently accepted statistics before this matchup’s kickoff, not independently verified pregame snapshots. Points are source-reported, not independently verified final results.</p>
     <div className="trends-status-grid"><TeamStatus team={game.away_team} query={away} window={window}/><TeamStatus team={game.home_team} query={home} window={window}/></div>
     {hasSample && <div className="research-table-wrap comparison-table-wrap" role="region" aria-label="Team performance trends comparison" tabIndex={0}>
       <table className="research-table comparison-table trends-table"><caption>{windows[window]} · {game.season} · {stageLabels[game.season_type]} · Current accepted matchup reconstruction</caption>
@@ -73,14 +73,15 @@ export function TeamPerformanceTrends({ game }: { game: Game }) {
             ['Rushing yards per game', 'Rushing yards allowed per game', 'rushing_yards', 'rushing_yards_allowed', 'rushing'],
             ['Points scored per game · source-reported', 'Points allowed per game · source-reported', 'reported_points_scored', 'reported_points_allowed', 'points'],
           ] as const).map(([offenseLabel, defenseLabel, offenseKey, defenseKey, kind]) => <tr key={`${offense.id}-${kind}`}>
-            <th scope="row">{offense.code} {kind} offense vs. {defense.code} defense</th>
+            <th scope="row"><TeamMark team={offense}/> {kind} offense vs. <TeamMark team={defense}/> defense</th>
             <td><Metric team={offense} query={offenseQuery} label={offenseLabel} metric={offenseQuery.data?.data.offense[offenseKey]} points={kind === 'points'}/></td>
             <td><Metric team={defense} query={defenseQuery} label={defenseLabel} metric={defenseQuery.data?.data.defense[defenseKey]} points={kind === 'points'}/></td>
           </tr>))}
         </tbody>
       </table>
     </div>}
-    {[away, home].some(query => query.data) && <details className="policy"><summary>Trend eligibility &amp; coverage</summary>
+    {[away, home].some(query => query.data) && <details className="policy"><summary>Trend eligibility &amp; coverage</summary>    <p className="coverage-note">Matchup-specific trends use currently accepted statistics before this matchup’s kickoff, not independently verified pregame snapshots. Points are source-reported, not independently verified final results.</p>
+
       <p>Each average and sample comes from the API. Missing observations are excluded per metric; no older games are added to fill a metric. Season and stage follow this matchup independently of the season-ranking filters.</p>
       {pairings.map(([team, query]) => query.data && <div key={team.id}><strong>{team.name}</strong>
         <p>Cutoff (UTC): {query.data.meta.cutoff_utc ?? 'Unavailable'} · {query.data.meta.selected_unknown_status_games} selected games retain UNKNOWN status · {query.data.meta.selected_unverified_score_games} selected games have unverified scores.</p>

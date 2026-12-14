@@ -189,7 +189,7 @@ it('leaves ranking stage filters, markets, scores, logs and schedule return navi
   const fetcher=mock();open(game(),true);await screen.findByRole('table',{name:/Last 5 Games/});
   expect(screen.getByRole('heading',{name:'Team Game Logs'})).toBeInTheDocument();
   expect(screen.getByRole('heading',{name:'Game Betting Markets'})).toBeInTheDocument();
-  expect(screen.getByText('Reported scores · Finality unverified')).toBeInTheDocument();
+  expect(screen.getByText('Reported')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Comparison stage'),{target:{value:'COMBINED'}});
   await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url.includes('/api/team-rankings?season=2026&season_type=COMBINED'))).toBe(true));
   selectWindow('L3');await within(status()).findByText('Last 3 Games (3 available)');

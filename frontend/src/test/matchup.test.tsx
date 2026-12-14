@@ -78,10 +78,9 @@ describe('Game Preview season comparison', () => {
     mock(game({ season: 2024 })); open(); await screen.findByRole('table');
     expect(screen.getByText('Historical pregame rankings unavailable')).toBeInTheDocument();
     expect(screen.getByText(/may include this matchup and later games/)).toBeInTheDocument();
-    expect(screen.getByText('Reported scores · Finality unverified')).toBeInTheDocument();
-    expect(screen.getByText('UNKNOWN · Finality unverified')).toBeInTheDocument();
-    expect(screen.queryByText('Confirmed final scores')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: /Synthetic Away \(BBB\)/ })[0]).toHaveAttribute('href', '/teams/synthetic-away/research?season=2024&season_type=REG');
+    expect(screen.getByText('Reported')).toBeInTheDocument();
+    expect(screen.queryByText('Final')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /Synthetic Away/ })[0]).toHaveAttribute('href', '/teams/synthetic-away/research?season=2024&season_type=REG');
   });
   it('defaults postseason to POST and preserves returnTo when explicitly combining stages', async () => {
     const fetcher = mock(game({ season: 2025, season_type: 'POST', week: 19, game_type: 'WC' }));
@@ -117,7 +116,7 @@ describe('Game Preview season comparison', () => {
     expect(screen.getByText('Unranked')).toBeInTheDocument(); expect(screen.getByText('No contributing statistics')).toBeInTheDocument();
     const rush = within(table()).getAllByRole('row')[2]; expect(within(rush).getAllByText('#2')).toHaveLength(2);
     expect(within(rush).getAllByText('0.0')).toHaveLength(2); expect(screen.getByText('-3.0')).toBeInTheDocument();
-    expect(screen.getByText('Scores not reported')).toBeInTheDocument();
+    expect(screen.getByText('No score')).toBeInTheDocument();
     expect(screen.getAllByText('Kickoff not announced').length).toBeGreaterThan(0);
   });
   it('handles missing teams and absent categories independently', async () => {
@@ -140,7 +139,7 @@ describe('Game Preview season comparison', () => {
   it('does not treat evidence for the selected game as pregame eligibility for other games', async () => {
     mock(game({ status: 'FINAL', score_finality: 'CONFIRMED_FINAL', final_evidence: { url: 'https://example.invalid/synthetic-final', verified_at: '2026-11-01T00:00:00Z' } }));
     open(); await screen.findByRole('table');
-    expect(screen.getByText('Confirmed final scores')).toBeInTheDocument();
+    expect(screen.getByText('Final')).toBeInTheDocument();
     expect(screen.getByText('Historical pregame rankings unavailable')).toBeInTheDocument();
     expect(screen.getByText(/may include this matchup and later games/)).toBeInTheDocument();
   });

@@ -65,6 +65,7 @@ export function playerGames(id: string, season: number, stage: SeasonType, signa
 export interface PlayerSearchHit {
   player_id: string;
   gsis_id: string | null;
+  position?: string | null;
   display_name: string | null;
   display_label_available: boolean;
 }
@@ -75,6 +76,6 @@ interface PlayerSearchResponse {
 }
 
 export function searchPlayers(search: string, signal?: AbortSignal) {
-  const params = new URLSearchParams({ search });
+  const params = new URLSearchParams({ search, offense_only: 'true' });
   return read<PlayerSearchResponse>(`/api/players?${params}`, signal);
 }

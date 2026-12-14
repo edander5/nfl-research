@@ -10,6 +10,7 @@ from app.schemas.schedule import SeasonType, TeamView
 
 class PlayerSearchFilters(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    offense_only: bool = False
     search: str = Field(min_length=1, max_length=128, pattern=r"^[^\x00]+$")
     limit: int = Field(default=20, ge=1, le=50)
 
@@ -17,6 +18,7 @@ class PlayerSearchFilters(BaseModel):
 class PlayerSearchResult(BaseModel):
     player_id: UUID
     gsis_id: str | None
+    position: str | None = None
     display_name: str | None
     display_label_available: bool
 

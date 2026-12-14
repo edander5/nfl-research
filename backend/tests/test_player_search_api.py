@@ -32,8 +32,8 @@ def test_canonical_player_search(scratch):
                        source_artifact_id=registry, source_line=2, source_record_sha256=HASH)
         for player in (SECOND, FIRST):
             connection.execute(text("""
-                INSERT INTO public.player_search_labels VALUES (:id, 'Synthetic % Receiver')
-            """), {"id": player})
+                INSERT INTO public.player_search_labels VALUES (:id, 'Synthetic % Receiver', :position)
+            """), {"id": player, "position": "WR" if player == SECOND else "LB"})
 
     with TestClient(create_app(settings)) as client:
         def search(query, **params):
@@ -42,14 +42,15 @@ def test_canonical_player_search(scratch):
             return response.json()
 
         unlabeled = dict(player_id=str(UNLABELED), gsis_id=GSIS,
-                         display_name=None, display_label_available=False)
+                         position=None, display_name=None, display_label_available=False)
         assert search(GSIS)["data"] == [unlabeled]
         assert search(str(UNLABELED))["data"] == [dict(unlabeled, gsis_id="00-9999002")]
         assert search(str(FIRST))["data"] == [dict(
-            player_id=str(FIRST), gsis_id=None, display_name="Synthetic % Receiver", display_label_available=True,
+            player_id=str(FIRST), gsis_id=None, position="LB", display_name="Synthetic % Receiver", display_label_available=True,
         )]
         payload = search("  sYnThEtIc %  ")
         assert [item["player_id"] for item in payload["data"]] == [str(FIRST), str(SECOND)]
+        assert search("receiver", offense_only=True, limit=1)["data"] == [payload["data"][1]]
         assert search("receiver") == search("receiver")
         assert search("receiver", limit=1) == {
             "data": payload["data"][:1], "meta": {"limit": 1, "returned_count": 1, "has_more": True},
@@ -78,7 +79,7 @@ def test_search_projection_permissions(scratch):
         with runtime.connect() as connection:
             assert connection.scalar(text("SELECT session_user")) == "nfl_api"
             assert list(connection.exec_driver_sql("SELECT * FROM public.player_search_v1").keys()) == [
-                "player_id", "gsis_id", "display_name",
+                "player_id", "gsis_id", "display_name", "position",
             ]
             for statement in (
                 "SELECT * FROM public.players",

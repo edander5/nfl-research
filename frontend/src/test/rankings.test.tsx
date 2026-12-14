@@ -106,8 +106,8 @@ describe('team rankings dashboard', () => {
     expect(await screen.findByRole('heading',{name:/Team game logs/})).toBeInTheDocument();
     await waitFor(() => expect(fetcher.mock.calls.some(([url]) => url.includes(`/api/teams/${ids[0]}/games?season=2025&season_type=REG&limit=20&offset=0`))).toBe(true));
     expect(fetcher.mock.calls.some(([url]) => url.includes('season_type=POST&limit=20&offset=0'))).toBe(true);
-    expect(await screen.findAllByText('UNKNOWN · Finality unverified')).toHaveLength(2);
-    expect(screen.queryByText('FINAL · Evidence recorded')).not.toBeInTheDocument();
+    expect(await screen.findAllByText('Reported')).toHaveLength(2);
+    expect(screen.queryByText('Final')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('link',{name:'← Back to team rankings'}));
     expect(screen.getByLabelText('Current URL')).toHaveTextContent('season=2025&season_type=COMBINED&category=passing_defense&sort=team&dir=asc');
   });
@@ -130,7 +130,7 @@ describe('team rankings dashboard', () => {
     expect(screen.getByRole('navigation',{name:'Workspace'})).toBeInTheDocument();
     expect(screen.getByLabelText('Season stage')).toBeInTheDocument();
     expect(screen.getByRole('region',{name:'Team rankings table'})).toHaveAttribute('tabindex','0');
-    expect(screen.getByRole('table')).toHaveAccessibleName(/Display sorting never changes the API rank/);
+    expect(screen.getByRole('table')).toHaveAccessibleName(/Passing Offense/);
   });
   it('shows a complete stored-schedule indicator without claiming finality', async () => {
     const data=rankings();data.meta.coverage_complete_for_stored_schedule=true;data.meta.missing_statistics_games=0;
