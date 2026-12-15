@@ -606,3 +606,15 @@ backfill on December 14, 2026 in America/Phoenix. Development advanced to
 `0005_team_punts` after a private backup. The archive review and verification
 covered all 3,512 team revisions with zero gaps. The running development API served
 both punt markets. [Execution record](team-punts.md#development-execution).
+
+## Private laptop deployment
+
+Owner approved an NFL-only production Compose override and a manual release
+command for hosting alongside All-Trackr. A separate Compose project and loopback
+port isolate the apps. Caddy serves the compiled NFL frontend and proxies its
+same-origin API. Windows Tailscale Serve terminates private HTTPS. PostgreSQL 17
+uses a dedicated external volume and retains the existing restricted runtime and
+migration roles. The release takes and verifies a logical backup before changing
+the live schema or application containers. The database move, grants and data
+applies, and live cutover retain their owner review steps.
+[Deployment and database transfer](laptop-deployment.md)

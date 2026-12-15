@@ -33,7 +33,7 @@ Task 020 adds an [interactive update CLI](interactive-nfl-update.md): a Bash rea
 
 ## System decomposition
 
-**Current implementation:** development PostgreSQL/FastAPI foundation, schedule ingestion and [read-only API](schedule-api.md), owner-reported validated with 139 tests and 842 games. [Task 006](agent-task-006.md) adds the React schedule/matchup frontend and a loopback-only Vite Compose service, proxying `/api` through the existing default network without API/CORS changes. [Dashboard guide](schedule-dashboard.md) records pending frontend dependency/build/browser checks. Scheduler/Caddy/Tailscale deployment remains a target, not an initialized service.
+**Current implementation:** development PostgreSQL/FastAPI foundation, schedule ingestion and [read-only API](schedule-api.md), owner-reported validated with 139 tests and 842 games. [Task 006](agent-task-006.md) adds the React schedule/matchup frontend and a Vite Compose service that proxies `/api` through the existing default network. [Dashboard guide](schedule-dashboard.md) records the development setup. The laptop production override is described below.
 
 **Frontend:** React + TypeScript + Vite; React Router for bookmarkable views; TanStack Query for backend state, caching and per-section failures; Tailwind CSS + shadcn/ui; Recharts for player game-log/bar/reference-line visuals; TanStack Table for rankings, game logs and book comparisons.
 
@@ -43,7 +43,7 @@ Task 020 adds an [interactive update CLI](interactive-nfl-update.md): a Bash rea
 
 **Ingestion:** Separate Python data-pipeline package and **dedicated Docker scheduler container**. Initial 2024–2026 backfill; daily new data ingestion; weekly recheck of old data. Injury checks around every six hours *when source supports it*; daily depth charts, daily schedules, daily stats. Idempotent upserts, staging/validation, atomic publication, error quarantine, execution history, controlled retry/backoff and overlap prevention.
 
-**Runtime:** Monorepo; Docker Compose; Caddy as single-origin private entrypoint with `/` for frontend and `/api/*` for FastAPI; internal Docker networking for services including PostgreSQL. Tailscale restricts access. HTTPS must be confirmed using a compatible Caddy/Tailscale scheme; never expose a public ingress by accident.
+**Runtime:** The laptop production Compose override serves the compiled frontend and proxies `/api/*` through Caddy on `127.0.0.1:8788`. Windows Tailscale Serve provides tailnet-only HTTPS on `8444`. FastAPI and PostgreSQL use private Docker networks. PostgreSQL uses a separately provisioned volume. [Laptop deployment and restore guide](laptop-deployment.md)
 
 **Backup and delivery:** Daily PostgreSQL `pg_dump` backups, retained 7 daily/4 weekly as initial policy, copied to *separate physical storage*; monthly restore tests. GitHub Actions CI, **manual releases** via an approved controlled deployment procedure: verify CI, pre-deploy backup, approved Alembic migrations, update containers, smoke/health checks. Roll back app separately from database; backup restoration by explicit approval only.
 

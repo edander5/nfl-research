@@ -59,6 +59,8 @@ docker compose up -d --build --wait db api frontend
 
 Visit http://127.0.0.1:5173. Full install/test/build commands, limitations and changed files: [dashboard guide](docs/schedule-dashboard.md).
 
+For private Windows laptop hosting alongside All-Trackr, see the [WSL, Caddy, and Tailscale deployment guide](docs/laptop-deployment.md). It covers transferring the existing PostgreSQL database and running owner-triggered updates with `./scripts/deploy.sh`.
+
 ## Key constraints
 
 - **$0/month for sports data APIs**, no unapproved paid services.
