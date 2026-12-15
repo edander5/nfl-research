@@ -1,6 +1,7 @@
 """Development target and independently pinned owner decisions for identity apply."""
 import ipaddress
 import json
+import os
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,6 +13,8 @@ from offline.player_admission import SHA256, pinned_json
 DATABASE = 'nfl_research_dev'
 WRITER = 'nfl_identity_dev_writer'
 PROJECT = 'nfl-research-dev'
+PRODUCTION_PROJECT = 'nfl-research-prod'
+PRODUCTION_WRITER = 'nfl_identity_prod_writer'
 ENVIRONMENT = 'development'
 SCHEMA = '0004_player_identity_sources'
 # Keep approval evidence pinned to the identity schema when the live revision is additive.
@@ -92,29 +95,49 @@ def authorize(approval, report, proposal_sha256, approval_path, journal, rights_
     return target, (max(start for start, _ in windows.values()), min(end for _, end in windows.values()))
 
 
-def compose_container(service):
-    """Resolve a unique healthy service on the development database network."""
+def compose_container(service, *, project=PROJECT):
+    """Resolve a unique healthy service on the selected private database network."""
     def docker(*args):
         return subprocess.run(['docker', *args], check=True, capture_output=True, text=True, timeout=10).stdout
 
-    ids = docker('ps', '--filter', f'label=com.docker.compose.project={PROJECT}',
-                 '--filter', f'label=com.docker.compose.service={service}', '--format', '{{.ID}}').splitlines()
+    require(project in (PROJECT, PRODUCTION_PROJECT), 'unsupported_compose_project')
+    if project == PRODUCTION_PROJECT:
+        root = Path(__file__).resolve().parents[2]
+        env = os.environ.copy()
+        for name in ('POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD', 'API_DB_PASSWORD', 'INGEST_DB_PASSWORD'):
+            env.pop(name, None)
+        ids = subprocess.run(
+            ['docker', 'compose', '--project-name', project, '--env-file', '.env.production',
+             '-f', 'compose.yaml', '-f', 'compose.production.yaml', 'ps', '-q', service],
+            cwd=root, env=env, check=True, capture_output=True, text=True, timeout=10,
+        ).stdout.splitlines()
+    else:
+        ids = docker('ps', '--filter', f'label=com.docker.compose.project={project}',
+                     '--filter', f'label=com.docker.compose.service={service}', '--format', '{{.ID}}').splitlines()
     require(len(ids) == 1, 'development_compose_container_not_unique')
     container, = json.loads(docker('inspect', '--type', 'container', ids[0]))
     labels = container['Config']['Labels']
     state = container['State']
-    network = container['NetworkSettings']['Networks'].get(f'{PROJECT}_database', {})
-    require(labels.get('com.docker.compose.project') == PROJECT
+    network = container['NetworkSettings']['Networks'].get(f'{project}_database', {})
+    require(labels.get('com.docker.compose.project') == project
             and labels.get('com.docker.compose.service') == service
             and labels.get('com.docker.compose.oneoff', '').lower() == 'false'
             and state.get('Running') is True and state.get('Health', {}).get('Status') == 'healthy'
             and bool(network.get('IPAddress')), 'development_compose_identity_mismatch')
+    if project == PRODUCTION_PROJECT and service == 'db':
+        mounts = [mount for mount in container['Mounts']
+                  if mount['Destination'] == '/var/lib/postgresql/data'
+                  or mount['Destination'].startswith('/var/lib/postgresql/data/')]
+        require(len(mounts) == 1 and mounts[0]['Destination'] == '/var/lib/postgresql/data'
+                and mounts[0]['Type'] == 'volume' and mounts[0]['Name'] == 'nfl-research-prod-postgres'
+                and mounts[0]['RW'], 'production_database_volume_mismatch')
     return container
 
 
 def verify_compose(target):
-    container = compose_container('db')
-    network = container['NetworkSettings']['Networks'][f'{PROJECT}_database']
+    project = target.get('compose_project', PROJECT)
+    container = compose_container('db', project=project) if project != PROJECT else compose_container('db')
+    network = container['NetworkSettings']['Networks'][f'{project}_database']
     require(network['IPAddress'] == target['host'], 'development_compose_identity_mismatch')
 
 

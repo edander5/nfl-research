@@ -234,14 +234,14 @@ class Scheduler:
         print(json.dumps({k:job[k] for k in ('pipeline','outcome','finished_at','review_required')}),flush=True)
         return job
 
-    def tick(self, now, pool, *, manual=False):
+    def tick(self, now, pool, *, manual=False, pipelines=PIPELINES):
         for pipeline,future in list(self.active.items()):
             if future.done():
                 future.result()  # Persistence failure must stop heartbeat, not silently claim completion.
                 del self.active[pipeline]
         slot='manual-'+str(uuid4()) if manual else local_slot(now,self.config)
         if slot is None:return
-        for pipeline in PIPELINES:
+        for pipeline in pipelines:
             claim_path=self.root/'claims'/(slot+'-'+pipeline+'.json')
             if claim_path.exists():continue
             job=dict(job_id=str(uuid4()),pipeline=pipeline,slot=slot,phase='running',

@@ -43,11 +43,11 @@ class FakeOperations:
         self.result = {'outcome': 'applied'}
         self.verified = True
 
-    def prepare(self):
+    def prepare(self, pipeline=None):
         result = copy.deepcopy(self.reports)
         if result['team_stats']['outcome'] == 'dry_run':
             result['team_stats']['outcome'] = 'review_required'
-        return result
+        return {pipeline: result[pipeline]} if pipeline else result
 
     def preview(self, pipeline, prepared):
         self.previews.append(pipeline)
@@ -85,6 +85,34 @@ def test_both_separately_reviewed_applied_and_verified(tmp_path, capsys):
     assert not any(line.startswith('{') for line in output.splitlines())
     assert TOKEN not in json.dumps(read_json(tmp_path/'latest.json'))
     assert (tmp_path/'latest.json').stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize('first_outcome, response, code', [('dry_run', 'yes', 0), ('dry_run', '', 4),
+                                                         ('download_failed', None, 2)])
+def test_sequential_mode_stops_before_preparing_next_pipeline(tmp_path, first_outcome, response, code):
+    ops = FakeOperations()
+    ops.reports['schedule']['outcome'] = first_outcome
+    events = []
+    prepare, verify = ops.prepare, ops.verify
+
+    def prepare_stage(pipeline):
+        events.append(('prepare', pipeline))
+        return prepare(pipeline)
+
+    def verify_stage(pipeline, *args):
+        events.append(('verify', pipeline))
+        return verify(pipeline, *args)
+
+    ops.prepare, ops.verify = prepare_stage, verify_stage
+    answers = iter(['', response, '', 'yes'] if response is not None else [])
+    cli = module.Interactive(ops, tmp_path, ask=lambda _: next(answers), sequential=True)
+    assert cli.run() == code
+    assert events[0] == ('prepare', 'schedule')
+    if code == 0:
+        assert events[1:] == [('verify', 'schedule'), ('prepare', 'team_stats'), ('verify', 'team_stats')]
+    else:
+        assert events == [('prepare', 'schedule')]
+        assert cli.states['team_stats'] == 'not_checked'
 
 
 def test_unchanged_repeat_does_not_call_apply(tmp_path):
@@ -309,17 +337,21 @@ def test_prior_unconfirmed_apply_blocks_repeated_execution(tmp_path, monkeypatch
     assert module.main([]) == 3
 
 
-@pytest.mark.parametrize('production', [False, True])
-def test_launcher_status_and_prerequisites(tmp_path, production):
+@pytest.mark.parametrize('deployment', ['', '--development', '--production'])
+def test_launcher_status_and_prerequisites(tmp_path, deployment):
     docker = tmp_path/'docker'
     docker.write_text('''#!/usr/bin/env bash
 case "$*" in
   'compose version'|'info') exit 0 ;;
 esac
-if [[ "$1" == compose && "$EXPECT_PRODUCTION" == yes ]]; then
+if [[ "$1" == compose && "$EXPECT_DEPLOYMENT" == --production ]]; then
   [[ "${*:2:8}" == '--project-name nfl-research-prod --env-file .env.production -f compose.yaml -f compose.production.yaml' ]] || exit 9
   [[ ! -v POSTGRES_DB && ! -v INGEST_DB_PASSWORD ]] || exit 9
   shift 8
+  set -- compose "${@:2}"
+elif [[ "$1" == compose && "$EXPECT_DEPLOYMENT" == --development ]]; then
+  [[ "${*:2:6}" == '--project-name nfl-research-dev --env-file .env -f compose.yaml' ]] || exit 9
+  shift 6
   set -- compose "${@:2}"
 fi
 case "$*" in
@@ -335,9 +367,9 @@ esac
     docker.chmod(0o755)
     launcher = Path(__file__).resolve().parents[2]/'scripts/update-nfl-data.sh'
     env = {**os.environ, 'PATH': str(tmp_path)+':'+os.environ['PATH'],
-           'EXPECT_PRODUCTION': 'yes' if production else 'no',
+           'EXPECT_DEPLOYMENT': deployment,
            'POSTGRES_DB': 'exported_dev_db', 'INGEST_DB_PASSWORD': 'exported_dev_password'}
-    mode_args = ['--production'] if production else []
+    mode_args = [deployment] if deployment else []
     result = subprocess.run([str(launcher), '--status', *mode_args], cwd=tmp_path, env=env,
                             capture_output=True, text=True)
     assert result.returncode == 0 and result.stdout == 'status-only'
@@ -346,7 +378,9 @@ esac
     assert result.returncode == 3 and 'not healthy' in result.stderr
     result = subprocess.run([str(launcher), *mode_args], env=env, capture_output=True, text=True)
     assert result.returncode == 3 and 'Recurring scheduler is running' in result.stderr
-    assert ('--project-name nfl-research-prod' in result.stderr) is production
+    if deployment:
+        project = 'nfl-research-prod' if deployment == '--production' else 'nfl-research-dev'
+        assert f'--project-name {project}' in result.stderr
 
 
 def test_preparation_preserves_failed_exit_even_with_valid_looking_report(tmp_path, monkeypatch, capsys):

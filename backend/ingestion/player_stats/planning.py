@@ -12,6 +12,7 @@ DATABASE = 'nfl_research_test'
 WRITER = 'nfl_player_stats_test_writer'
 SCHEMA = development.SCHEMA
 DEV_WRITER = 'nfl_player_stats_dev_writer'
+PROD_WRITER = 'nfl_player_stats_prod_writer'
 DEV_ENVIRONMENT = 'development'
 DEV_SOURCE_SCOPE = 'development_player_statistics_import_and_retention'
 DEV_PROVISION_SCOPE = 'player_statistics_development_writer_provisioning'
@@ -26,17 +27,22 @@ def require(condition, reason):
         raise ValueError(reason)
 
 
-def target(host, port, database=DATABASE):
+def target(host, port, database=DATABASE, *, project=development.PROJECT):
     address = IPv4Address(host)
     require(address.is_private and not address.is_unspecified and not address.is_reserved
             and type(port) is int and 1 <= port <= 65535, 'private_test_endpoint_required')
     require(database in TARGETS, 'unsupported_database_target')
+    require(project == development.PROJECT or
+            (project == development.PRODUCTION_PROJECT and database == development.DATABASE),
+            'unsupported_compose_project')
     endpoint = {'database': database, 'host': str(address), 'port': port, 'writer': WRITER, 'revision': SCHEMA}
     if database == development.DATABASE:
         require(port == 5432 and not (address.is_loopback or address.is_link_local or address.is_multicast),
                 'private_development_endpoint_required')
         endpoint.update(writer=DEV_WRITER, verifier='nfl_api', environment=DEV_ENVIRONMENT,
                         compose_project=development.PROJECT, compose_service='db')
+        if project == development.PRODUCTION_PROJECT:
+            endpoint.update(writer=PROD_WRITER, environment='production', compose_project=project)
     return endpoint
 
 

@@ -2,6 +2,10 @@
 
 Task 021 improves presentation and guidance only: normal interaction uses readable text and sequential review with separate default-no approvals; `--status` retains its machine-readable JSON contract. Task 020 established the guarded orchestration.
 
+For a routine update that also includes player statistics, use `./scripts/update-nfl.sh`
+or `./scripts/update-nfl.sh --production` after the private policy setup.
+[Unified updater setup](routine-player-data-ingestion.md#laptop-production-updates)
+
 Owner-approved scope: one operator command for the existing schedule and team-statistics workflows, with independent review and approval. No automatic imports, recurring enablement, new data sources/services/dependencies, frontend, schema, role/permission, finality or ranking changes. No development import, migration, commit, push or deployment was executed during implementation.
 
 ## Setup and normal use

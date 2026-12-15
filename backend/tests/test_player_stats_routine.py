@@ -130,6 +130,88 @@ def test_apply_requires_pinned_policy(monkeypatch, tmp_path):
     assert routine.main(['--backfill', '--apply', '--state-dir', str(tmp_path/'state')]) == 2
 
 
+def test_production_dry_run_uses_production_compose_and_state(tmp_path, monkeypatch):
+    project = 'nfl-research-prod'
+    manifest, baseline = fixture(tmp_path, (2026,))
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setenv('POSTGRES_DB', 'exported_development_database')
+    monkeypatch.setenv('NFL_PLAYER_ROUTINE_POLICY', '/unused-development-policy')
+    calls = []
+
+    def docker(argv, **kwargs):
+        calls.append(argv)
+        if argv[1] == 'compose':
+            assert argv[2:-1] == ['--project-name', project, '--env-file', '.env.production',
+                                  '-f', 'compose.yaml', '-f', 'compose.production.yaml', 'ps', '-q']
+            assert 'POSTGRES_DB' not in kwargs['env']
+            return SimpleNamespace(stdout=argv[-1])
+        if argv[1] == 'inspect':
+            service = argv[-1]
+            return SimpleNamespace(stdout=json.dumps([{
+                'Id': service,
+                'Config': {'Labels': {'com.docker.compose.project': project,
+                                      'com.docker.compose.service': service, 'com.docker.compose.oneoff': 'False'}},
+                'State': {'Running': True, 'Health': {'Status': 'healthy'}},
+                'NetworkSettings': {'Networks': {f'{project}_database': {'IPAddress': '172.20.0.2'}}},
+                'Mounts': [{'Destination': '/var/lib/postgresql/data', 'Type': 'volume',
+                            'Name': 'nfl-research-prod-postgres', 'RW': True}],
+            }]))
+        assert argv[:5] == ['docker', 'exec', 'api', 'python', '-c']
+        assert 'SET TRANSACTION READ ONLY' in argv[5]
+        assert argv[6:] == ['172.20.0.2', '2026']
+        return SimpleNamespace(stdout=json.dumps(baseline))
+
+    monkeypatch.setattr(routine.subprocess, 'run', docker)
+    assert routine.main(['--production', '--season', '2026', '--dry-run', '--manifest', str(manifest),
+                         '--manifest-sha256', routine.digest(manifest.read_bytes())]) == 0
+    report_path, = tmp_path.glob('.local/state/nfl-research-private/player-updater-prod/run-*/review.json')
+    assert json.loads(report_path.read_text())['target']['compose_project'] == project
+    assert sum(command[1] == 'exec' for command in calls) == 2
+
+
+def test_production_policy_and_credentials_are_target_bound(tmp_path, monkeypatch):
+    project = 'nfl-research-prod'
+    target = {'compose_project': project, 'database': 'nfl_research_dev', 'host': '172.20.0.2',
+              'port': 5432, 'revision': routine.development.SCHEMA, 'reader': 'nfl_api'}
+    policy = {
+        'version': 1, 'approved': True, 'scope': 'routine_private_player_ingestion', 'target': target,
+        'seasons': list(routine.SEASONS), 'state_dir': str(tmp_path), 'retain_full_weekly_rows': True,
+        'accepts_weekly_only_identity_risk': True, 'accepts_restricted_writer_boundary': True,
+        'source_urls': {name: spec[1] for name, spec in routine.sources_for(routine.SEASONS).items()},
+        'approver': 'synthetic', 'reference': 'synthetic', 'rights_basis': 'synthetic',
+        'archive_scope': 'synthetic', 'backup_reference': 'synthetic', 'historical_weeks': {},
+    }
+    path = tmp_path / 'policy.json'
+    path.write_text(json.dumps(policy))
+    path.chmod(0o600)
+    pin = routine.digest(path.read_bytes())
+    with pytest.raises(ValueError, match='standing_policy_scope_mismatch'):
+        routine_apply.Policy(path, pin, tmp_path)
+    production_policy = routine_apply.Policy(path, pin, tmp_path, project=project)
+    with pytest.raises(ValueError, match='standing_policy_scope_mismatch'):
+        production_policy.check(target | {'compose_project': 'nfl-research-dev'}, recovering=True)
+
+    @contextmanager
+    def transport(endpoint):
+        assert endpoint['compose_project'] == project
+        yield {}
+
+    monkeypatch.setattr(routine_apply, 'compose_transport', transport)
+    monkeypatch.setenv('NFL_PLAYER_ROUTINE_PROD_API_PASSWORD', 'synthetic_reader')
+    for phase, prefix, role in (('identity', 'NFL_IDENTITY', 'nfl_identity_prod_writer'),
+                                ('statistics', 'NFL_PLAYER_STATS', 'nfl_player_stats_prod_writer')):
+        url = f'postgresql+psycopg://{role}:synthetic_writer@172.20.0.2:5432/nfl_research_dev'
+        monkeypatch.setenv(f'{prefix}_DEV_WRITER_URL', url)
+        monkeypatch.delenv(f'{prefix}_PROD_WRITER_URL', raising=False)
+        with pytest.raises(KeyError, match=f'{prefix}_PROD_WRITER_URL'):
+            with routine_apply.open_phase(target, phase):
+                pytest.fail('must not use a development credential')
+        monkeypatch.setenv(f'{prefix}_PROD_WRITER_URL', url)
+        with routine_apply.open_phase(target, phase) as (writer, api, endpoint):
+            assert writer.url.username == endpoint['writer'] == role
+            assert api.url.password == 'synthetic_reader'
+
+
 def test_official_capture_checks_publisher_changes(tmp_path):
     fixture(tmp_path, (2026,))
     metadata = {}
@@ -188,15 +270,21 @@ def test_stale_baseline_stops_report(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize('import_database', ['nfl_research_dev'], indirect=True)
-def test_disposable_postgresql_routine_apply_and_recovery(import_database, importer, tmp_path, monkeypatch):
+@pytest.mark.parametrize('importer', ['nfl-research-prod'], indirect=True)
+def test_disposable_postgresql_production_routine_apply_and_recovery(import_database, importer, tmp_path, monkeypatch):
     stats_writer, api, endpoint, _, teams = importer
     assert api.url.database == 'nfl_research_dev'
     assert import_database.url.database == 'nfl_research_dev'
     snapshot_data = protected_rows(import_database)
-    network = 'nfl-research-dev_database'
-    monkeypatch.setattr(routine.development, 'compose_container', lambda _: {
-        'NetworkSettings':{'Networks':{network:{'IPAddress':endpoint['host']}}}, 'Id':'fixture',
-    })
+    project = 'nfl-research-prod'
+    production = ['--production']
+
+    def compose_container(service, *, project):
+        assert project == 'nfl-research-prod' and service in ('db', 'api')
+        return {'NetworkSettings': {'Networks': {f'{project}_database': {'IPAddress': endpoint['host']}}},
+                'Id': 'fixture'}
+
+    monkeypatch.setattr(routine.development, 'compose_container', compose_container)
     run = subprocess.run
     def execute(argv, **kwargs):
         assert argv[:4] == ['docker','exec','fixture','python']
@@ -227,14 +315,14 @@ def test_disposable_postgresql_routine_apply_and_recovery(import_database, impor
                        (SELECT count(*) FROM public.source_artifacts)
             """).one()
     before = counts()
-    assert routine.main(['--season','2026','--dry-run','--state-dir',str(state),
+    assert routine.main([*production, '--season','2026','--dry-run','--state-dir',str(state),
                          '--manifest',str(manifest),'--manifest-sha256',routine.digest(manifest.read_bytes())]) == 0
     report = json.loads(next(state.glob('run-*/review.json')).read_bytes())
     assert report['records']['deferred'][0]['reasons'] == ['finality_unverified']
     assert protected_rows(import_database) == snapshot_data and counts() == before
 
 
-    role = routine.development.WRITER
+    role = routine.development.PRODUCTION_WRITER
     password = 'SYNTHETIC_ROUTINE_IDENTITY_WRITER_PASSWORD'
     with import_database.begin() as connection:
         connection.exec_driver_sql(f"CREATE ROLE {role} LOGIN NOINHERIT CONNECTION LIMIT 1 PASSWORD '{scram_verifier(password)}'")
@@ -273,12 +361,19 @@ def test_disposable_postgresql_routine_apply_and_recovery(import_database, impor
     monkeypatch.setattr(storage, 'verify_compose', lambda target: None)
 
     @contextmanager
-    def open_phase(target, phase, *, writer=True):
-        yield ((identity if phase == 'identity' else stats_writer) if writer else None,
-               api, routine_apply.writer_target(target, phase))
+    def transport(endpoint):
+        assert endpoint['compose_project'] == project
+        yield {'host': api.url.host, 'port': api.url.port}
+
+    monkeypatch.setattr(routine_apply, 'compose_transport', transport)
+    monkeypatch.setenv('NFL_PLAYER_ROUTINE_PROD_API_PASSWORD', API_PASSWORD)
+    for key, engine in (('NFL_IDENTITY_PROD_WRITER_URL', identity), ('NFL_PLAYER_STATS_PROD_WRITER_URL', stats_writer)):
+        relay_url = engine.url.set(host=endpoint['host'], port=endpoint['port'])
+        monkeypatch.setenv(key, relay_url.render_as_string(hide_password=False))
+    open_phase = routine_apply.open_phase
 
     policy_file = tmp_path/'standing-policy.json'
-    target = routine.live_snapshot([2026])[1]
+    target = routine.live_snapshot([2026], project=project)[1]
     policy_file.write_text(json.dumps({
         'version':1, 'approved':True, 'scope':'routine_private_player_ingestion',
         'approver':'synthetic owner', 'reference':'synthetic fixture', 'rights_basis':'synthetic',
@@ -316,8 +411,20 @@ def test_disposable_postgresql_routine_apply_and_recovery(import_database, impor
 
     original_manifest = capture('2026-11-24T01:00:00Z')
     authority = ['--state-dir',str(state),'--policy',str(policy_file),'--policy-sha256',pin]
+
+    def review_and_apply():
+        return routine.main([*production, '--backfill', '--review-and-apply', *authority])
+
+    def acquire(seasons, _fetch):
+        files, payloads, _ = routine.replay_sources(seasons, manifest, original_manifest)
+        return files, payloads
+
+    monkeypatch.setattr(routine, 'acquire_sources', acquire)
+    monkeypatch.setattr(routine.sys.stdin, 'isatty', lambda: True)
+    monkeypatch.setattr(routine.sys.stdout, 'isatty', lambda: True)
+
     def apply(manifest_pin, *scope):
-        return routine.main([*(scope or ('--backfill',)), '--apply', *authority,
+        return routine.main([*production, *(scope or ('--backfill',)), '--apply', *authority,
                              '--manifest',str(manifest),'--manifest-sha256',manifest_pin])
 
     @contextmanager
@@ -337,17 +444,32 @@ def test_disposable_postgresql_routine_apply_and_recovery(import_database, impor
                 "INSERT INTO public.players (id) VALUES (gen_random_uuid())"))
         stats_writer.dispose()
 
+        monkeypatch.setattr('builtins.input', lambda _: '')
+        assert review_and_apply() == 4
+        assert counts()[:3] == (1, 1, 0)
+
+        def change_reviewed_manifest(_):
+            run = max(state.glob('run-*/review.json'), key=lambda path: path.stat().st_mtime_ns).parent
+            with (run / 'manifest.json').open('ab') as stream:
+                stream.write(b' ')
+            return 'yes'
+
+        monkeypatch.setattr('builtins.input', change_reviewed_manifest)
+        assert review_and_apply() == 2
+        assert counts()[:3] == (1, 1, 0)
+
         verify_identity = player_identity_apply.verify
         def lose_identity_acknowledgement(*args, **kwargs):
             raise ValueError('synthetic_lost_identity_acknowledgement')
         monkeypatch.setattr(player_identity_apply, 'verify', lose_identity_acknowledgement)
         monkeypatch.setattr(routine_apply, 'open_phase', open_phase)
-        assert apply(original_manifest) == 2
+        monkeypatch.setattr('builtins.input', lambda _: 'yes')
+        assert review_and_apply() == 2
         identity_phase, = routine_apply.outstanding_journals(state)
         assert identity_phase.name == 'identity' and (identity_phase/'commit-intent.json').is_file()
         assert counts()[:3] == (2, 2, 0)
         monkeypatch.setattr(player_identity_apply, 'verify', verify_identity)
-        assert routine.main(['--recover',identity_phase.parent.name,*authority]) == 0
+        assert routine.main([*production, '--recover',identity_phase.parent.name,*authority]) == 0
 
         monkeypatch.setattr(routine_apply, 'open_phase', fail_statistics)
         assert apply(original_manifest) == 2
@@ -366,7 +488,7 @@ def test_disposable_postgresql_routine_apply_and_recovery(import_database, impor
         phase, = routine_apply.outstanding_journals(state)
         assert apply(original_manifest) == 2
         monkeypatch.setattr(storage, 'verify_snapshot', verify)
-        assert routine.main(['--recover',phase.parent.name,*authority]) == 0
+        assert routine.main([*production, '--recover',phase.parent.name,*authority]) == 0
         assert (phase/'verified.json').exists()
         assert apply(original_manifest) == 0
         assert counts()[:3] == (2, 2, 3)

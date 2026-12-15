@@ -628,3 +628,21 @@ one-shot execution. The production scheduler uses its existing restricted runtim
 role and project-specific state volumes. The source database name and independent
 default-no import confirmations continue to apply. Production verification is
 read-only. [Operator commands](interactive-nfl-update.md)
+
+## Production player data updater
+
+The separate player updater supports explicit production dry run, apply and
+recovery. Production uses its own Compose target, private state directory,
+standing policy and short-lived restricted writer credentials. The existing
+finality, archive, approval, locking and read-only verification contracts apply.
+Production provisioning and real writes retain their owner authorization gates.
+[Laptop operator commands](routine-player-data-ingestion.md#laptop-production-updates)
+
+## Unified manual NFL update
+
+The unified launcher checks, reviews and applies schedule, team statistics and
+player statistics in dependency order. A decline or failure stops later stages.
+It resolves the player's approved policy and independent SHA-256 from private
+configuration, then reviews and replays one verified capture. Existing default-no
+approvals, restricted credentials, transaction locks, finality and recovery
+rules continue to apply. [Operator setup](routine-player-data-ingestion.md#laptop-production-updates)

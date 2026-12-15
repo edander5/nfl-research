@@ -2,10 +2,89 @@
 
 **Development backfill verified December 14, 2026.** See [completion and replay](#development-backfill-verification--2026-12-14) before using the historical rollout instructions.
 
-The manual updater targets the owner's private, noncommercial
-`nfl_research_dev`. Dry runs use read-only access. The apply path requires
+The manual updater defaults to the private development deployment.
+`--production` selects the private laptop deployment. Both deployments retain
+the source database name `nfl_research_dev`. Dry runs use read-only access. The apply path requires
 an explicitly configured standing policy and existing restricted credentials.
 Future writes require their own active authorization.
+
+## Laptop production updates
+
+From the repository root in Ubuntu WSL, run the unified updater:
+
+```bash
+./scripts/update-nfl.sh --production
+```
+
+Use `./scripts/update-nfl.sh` for development. The updater checks and reviews
+schedule and scores first, then team statistics, then player statistics. An
+unchanged stage continues automatically. Each stage with importable changes
+has a separate default-no approval. A decline, failure or interrupted
+verification stops before the next stage. Earlier verified imports remain
+accepted. Exit codes from the underlying updater are preserved, with exit 4
+for a declined import.
+
+The player stage captures the official releases once. It prepares the review,
+displays candidate and hold counts, and reports the private review path. After
+approval it verifies the same manifest and source checksums, replays the
+review and retains the original baseline, restricted-writer and audit checks.
+The configured policy covers 2024–2026. Only its explicit historical bounds
+allow games with `UNKNOWN` finality. Other games must be canonically `FINAL`.
+
+### One-time setup
+
+- Use the existing production checkout, private `.env.production`, healthy
+  `db` and `api`, and the existing player API projections. The repo's
+  `.venv` needs `backend/requirements.txt`; create it with
+  `python3 -m venv .venv` and install with
+  `.venv/bin/python -m pip install -r backend/requirements.txt` if needed.
+- Build the scheduler image after updating the checkout. Leave the recurring
+  scheduler paused while running the unified update. If recurrence is active,
+  coordinate its pause using the commands below.
+- Save the approved production policy as `policy.json` and the independently
+  approved SHA-256 as a single line in `policy.sha256`. Put both in
+  `~/.config/nfl-research/player-update/production/` with mode `600`.
+  Use the [policy schema below](#apply-configuration) with
+  `target.compose_project` set to `nfl-research-prod`, the private database
+  IP as `target.host`, and the absolute private production `state_dir`.
+  The updater reads the state directory from that verified policy. An expired
+  policy or changed endpoint requires a refreshed, independently pinned
+  approval.
+- Provide the three player credentials through the existing private
+  operator mechanism, or place them in the optional private
+  `credentials.json` in the same directory. Its only allowed keys are
+  `NFL_PLAYER_ROUTINE_PROD_API_PASSWORD`, `NFL_IDENTITY_PROD_WRITER_URL` and
+  `NFL_PLAYER_STATS_PROD_WRITER_URL`. Environment values take precedence.
+  The API password is the production `nfl_api` password. The writer URLs must
+  use `nfl_identity_prod_writer` and `nfl_player_stats_prod_writer` with active
+  short-lived logins. Use the existing separately approved
+  [identity writer grants](player-identity-minimal-admission.md#minimum-development-writer-provisioning)
+  and [statistics writer grants and publishing procedure](player-statistics-import.md#future-development-rollout).
+  Keep the file owner-only (mode `600`) and rotate credentials under the
+  existing lifecycle. The unified updater checks authorization and does not
+  create or renew writer logins.
+
+```bash
+install -d -m 700 ~/.config/nfl-research/player-update/production
+prod=(docker compose --project-name nfl-research-prod --env-file .env.production -f compose.yaml -f compose.production.yaml)
+(unset POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD API_DB_PASSWORD INGEST_DB_PASSWORD
+ "${prod[@]}" --profile scheduler build scheduler)
+# Only if the recurring scheduler is running:
+"${prod[@]}" --profile scheduler stop scheduler
+docker inspect --format '{{(index .NetworkSettings.Networks "nfl-research-prod_database").IPAddress}}' "$("${prod[@]}" ps -q db)"
+```
+
+For development, use the parallel `development/` configuration directory and
+the existing development target, policy and credential names below. Both modes
+also accept the existing policy path and pin environment variables as a pair
+instead of the default files.
+
+The stand-alone launchers remain available for troubleshooting.
+`./scripts/update-nfl-data.sh --production --status` reads schedule and team
+status. For an unresolved player commit, use the stand-alone
+`--production --recover RUN_ID` procedure with its original policy and state
+directory before running the unified updater again. The unified command does
+not retry or recover automatically.
 
 ## Dry-run usage
 

@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from threading import Thread
 
-from offline.player_identity_development import compose_container, verify_compose
+from offline.player_identity_development import PROJECT, compose_container, verify_compose
 
 # This runs in the existing API container. The connection is raw PostgreSQL
 # traffic only. No credentials or private evidence are passed as exec arguments.
@@ -42,7 +42,8 @@ with socket.create_connection((sys.argv[1], 5432), timeout=5) as database:
 def compose_transport(target):
     """Expose only a private, temporary Unix socket to the operator process."""
     verify_compose(target)
-    api = compose_container('api')
+    project = target.get('compose_project', PROJECT)
+    api = compose_container('api', project=project) if project != PROJECT else compose_container('api')
 
     class Handler(socketserver.BaseRequestHandler):
         def handle(self):

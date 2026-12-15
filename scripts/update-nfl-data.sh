@@ -5,17 +5,24 @@ fail() { printf '%s\n' "$1" >&2; exit 3; }
 
 compose=(docker compose)
 env_file=.env
+target=
 cli_args=()
 for arg in "$@"; do
   case "$arg" in
-    --production) env_file=.env.production ;;
+    --development|--production)
+      [[ -z "$target" || "$target" == "$arg" ]] || fail 'Select one deployment.'
+      target=$arg
+      ;;
     *) cli_args+=("$arg") ;;
   esac
 done
-if [[ "$env_file" == .env.production ]]; then
+if [[ "$target" == --production ]]; then
+  env_file=.env.production
   # Compose gives exported values precedence over --env-file.
   unset POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD API_DB_PASSWORD INGEST_DB_PASSWORD
   compose+=(--project-name nfl-research-prod --env-file "$env_file" -f compose.yaml -f compose.production.yaml)
+elif [[ "$target" == --development ]]; then
+  compose+=(--project-name nfl-research-dev --env-file "$env_file" -f compose.yaml)
 fi
 scheduler_compose=("${compose[@]}" --profile scheduler)
 

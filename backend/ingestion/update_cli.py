@@ -178,14 +178,15 @@ class Operations:
         self.engine = engine
         self.config = scheduler.Config.environment()
 
-    def prepare(self):
+    def prepare(self, pipeline=None):
         runner = scheduler.Scheduler(self.config)
         # Caller holds the original scheduler singleton lock for the entire session.
         # Scheduler worker completion events are JSON. Keep normal interactive
         # output readable; its durable private job records remain unchanged.
         with tempfile.TemporaryFile(mode='w+') as events, redirect_stdout(events), ThreadPoolExecutor(max_workers=2) as pool:
             try:
-                runner.tick(scheduler.utcnow(), pool, manual=True)
+                selection = {'pipelines': (pipeline,)} if pipeline is not None else {}
+                runner.tick(scheduler.utcnow(), pool, manual=True, **selection)
                 jobs = {p: f.result() for p, f in runner.active.items()}
             except BaseException:
                 runner.stop.set()
@@ -272,8 +273,9 @@ class Operations:
 
 
 class Interactive:
-    def __init__(self, operations, root=ROOT, ask=input):
+    def __init__(self, operations, root=ROOT, ask=input, *, sequential=False):
         self.ops, self.root, self.ask = operations, Path(root), ask
+        self.sequential = sequential
         self.prepared, self.reports = {}, {}
         self.states = {p: 'not_checked' for p in PIPELINES}
         self.audit = dict(run_id=str(uuid4()), phase='review', pipelines=self.states)
@@ -292,20 +294,24 @@ class Interactive:
     def check(self):
         heading('NFL DATA UPDATE')
         print('Checking NFL sources...')
-        self.prepared = self.ops.prepare()
-        for p in PIPELINES:
-            prepared = self.prepared[p]
-            valid = prepared.get('outcome') in (('dry_run',) if p == 'schedule' else ('review_required', 'unchanged'))
-            if valid and not (prepared.get('plan') or {}).get('blockers'):
-                try:
-                    self.reports[p] = self.ops.preview(p, prepared)
-                    self.reports[p]['warnings'] = prepared.get('warnings', [])
-                    self.states[p] = review_state(self.reports[p])
-                except Exception:
-                    self.reports[p], self.states[p] = dict(outcome='preview_failed'), 'failed'
-            else:
-                self.reports[p], self.states[p] = prepared, review_state(prepared) if not valid else 'blocked'
+        prepared = self.ops.prepare()
+        for pipeline in PIPELINES:
+            self.check_pipeline(pipeline, prepared[pipeline])
         self.save()
+
+    def check_pipeline(self, pipeline, prepared):
+        self.prepared[pipeline] = prepared
+        valid = prepared.get('outcome') in (('dry_run',) if pipeline == 'schedule' else ('review_required', 'unchanged'))
+        if valid and not (prepared.get('plan') or {}).get('blockers'):
+            try:
+                self.reports[pipeline] = self.ops.preview(pipeline, prepared)
+                self.reports[pipeline]['warnings'] = prepared.get('warnings', [])
+                self.states[pipeline] = review_state(self.reports[pipeline])
+            except Exception:
+                self.reports[pipeline], self.states[pipeline] = dict(outcome='preview_failed'), 'failed'
+        else:
+            self.reports[pipeline] = prepared
+            self.states[pipeline] = review_state(prepared) if not valid else 'blocked'
 
     def approve(self, pipeline):
         if self.states[pipeline] != 'review_required':
@@ -381,7 +387,7 @@ class Interactive:
             raise Unconfirmed() from None
 
     def finish(self):
-        heading('NFL DATA UPDATE COMPLETE')
+        heading('SCHEDULE AND TEAM STATISTICS SUMMARY' if self.sequential else 'NFL DATA UPDATE COMPLETE')
         for p in PIPELINES:
             print(f"{LABELS[p]}: {STATES.get(self.states[p], 'UNAVAILABLE')}")
         total = {k: sum(v.get(k, 0) for v in self.imported_counts.values())
@@ -420,8 +426,9 @@ class Interactive:
     def run(self):
         finished = False
         try:
-            self.check()
-            self.show()
+            if not self.sequential:
+                self.check()
+                self.show()
             if any(s == 'review_required' for s in self.states.values()):
                 print('\nNEXT STEP: Review and import updates, one pipeline at a time.')
                 print('Scores remain source-reported with UNVERIFIED finality; UNKNOWN statuses are preserved.')
@@ -435,6 +442,11 @@ class Interactive:
                         if len(changes) > 10:
                             print(f'  ... and {len(changes) - 10} more; review shows all games.')
             for p in PIPELINES:
+                if self.sequential:
+                    heading('CHECKING ' + LABELS[p].upper())
+                    self.check_pipeline(p, self.ops.prepare(p)[p])
+                    summary(p, self.reports[p], self.states[p])
+                    self.save()
                 while self.states[p] == 'review_required':
                     heading('SCHEDULE UPDATES' if p == 'schedule' else 'TEAM STATISTICS')
                     if self.ask('Review proposed changes? [Y/n] ').strip().lower() not in ('', 'y', 'yes'):
@@ -444,11 +456,16 @@ class Interactive:
                         break
                     if self.approve(p) != 'stale':
                         break
+                if self.sequential and self.states[p] not in ('applied', 'unchanged'):
+                    break
             self.audit['phase'] = 'complete'
             self.save()
             self.finish()
             finished = True
-            self.ask('Press Enter to exit. ')
+            if not self.sequential:
+                self.ask('Press Enter to exit. ')
+            elif 'skipped' in self.states.values():
+                return 4
             return 2 if any(s.startswith('failed') or s == 'blocked' for s in self.states.values()) else 0
         except BaseException:
             for p in PIPELINES:
@@ -461,7 +478,9 @@ class Interactive:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--status', action='store_true', help='Read existing sanitized state only; no downloads or imports')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--status', action='store_true', help='Read existing sanitized state only; no downloads or imports')
+    mode.add_argument('--sequential', action='store_true', help='Check and review in order, stopping on a failure or decline')
     args = parser.parse_args(argv)
     engine, cli = None, None
     try:
@@ -488,7 +507,7 @@ def main(argv=None):
             if (ROOT/'latest.json').exists() and read_json(ROOT/'latest.json').get('phase') in ('applying', 'indeterminate', 'verification_failed'):
                 print('Prior apply needs outcome review. Inspect --status and original importer journals; no automatic retry or recovery.')
                 return 3
-            cli = Interactive(Operations(engine))
+            cli = Interactive(Operations(engine), sequential=args.sequential)
             return cli.run()
     except (KeyboardInterrupt, EOFError):
         print('Interrupted. No further import will run; retain private reports.')

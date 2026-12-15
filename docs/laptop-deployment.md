@@ -177,6 +177,10 @@ Use the URL printed by Serve on an authorized phone over cellular with Tailscale
 
 ## Updates and recovery
 
+For routine data refreshes on a running deployment, execute
+`./scripts/update-nfl.sh --production` after completing the
+[one-time private policy setup](routine-player-data-ingestion.md#laptop-production-updates).
+
 From the existing production checkout on clean `main`, pause NFL writers and invoke `./scripts/deploy.sh` after reviewing the release. Keep the WSL account and Docker context consistent. The deploy lock coordinates copies of the deploy script. It also checks for running Compose maintenance containers. Coordinate host-side writers separately and keep them paused for the whole run. The script pulls `origin/main` with fast-forward only, builds, verifies a pre-migration dump, stops the NFL app services, runs the Alembic upgrade under the owner path and shared writer lock, and checks readiness and schedule data through Caddy. Backups are stored under `~/nfl-research-prod-backups`. A dump that passes archive-read and checksum checks still needs a restore rehearsal.
 
 If an update fails before stopping the app, review the reported stage and fix the issue before retrying. If it fails during or after cutover, check `"${prod[@]}" ps` and `"${prod[@]}" logs --tail=100 api frontend db`. Confirm the live Alembic revision before restarting. A compatible application revision can use the current database. A database recovery uses a separately approved restore into a fresh volume, with the current volume and failed release’s backup retained. Recheck the main API data and the Tailscale URL after recovery.

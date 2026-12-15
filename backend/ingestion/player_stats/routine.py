@@ -56,19 +56,26 @@ finally:
 """
 
 
-def live_snapshot(seasons):
-    database = development.compose_container('db')
-    network = f'{development.PROJECT}_database'
+def live_snapshot(seasons, *, project=development.PROJECT):
+    options = {'project': project} if project != development.PROJECT else {}
+    database = development.compose_container('db', **options)
+    network = f'{project}_database'
     host = database['NetworkSettings']['Networks'][network]['IPAddress']
-    api = development.compose_container('api')
+    api = development.compose_container('api', **options)
     result = subprocess.run(
         ['docker', 'exec', api['Id'], 'python', '-c', BASELINE_RUNNER, host, *map(str, seasons)],
         check=True, capture_output=True, text=True, timeout=30,
     )
     return json.loads(result.stdout), {
-        'compose_project': development.PROJECT, 'database': development.DATABASE, 'host': host,
+        'compose_project': project, 'database': development.DATABASE, 'host': host,
         'port': 5432, 'revision': development.SCHEMA, 'reader': 'nfl_api',
     }
+
+
+def selected_snapshot(seasons, project):
+    if project == development.PRODUCTION_PROJECT:
+        return live_snapshot(seasons, project=project)
+    return live_snapshot(seasons)
 
 
 def sources_for(seasons):
@@ -335,25 +342,39 @@ def summary(review):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--production', action='store_true', help='Use the private nfl-research-prod deployment')
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument('--backfill', action='store_true')
     scope.add_argument('--season', type=int, choices=SEASONS)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--dry-run', action='store_true')
     mode.add_argument('--apply', action='store_true')
+    mode.add_argument('--review-and-apply', action='store_true', help='Review a capture and prompt before applying it')
     mode.add_argument('--recover', metavar='RUN_ID')
-    parser.add_argument('--policy', type=Path, default=os.environ.get('NFL_PLAYER_ROUTINE_POLICY'))
-    parser.add_argument('--policy-sha256', default=os.environ.get('NFL_PLAYER_ROUTINE_POLICY_SHA256'))
+    parser.add_argument('--policy', type=Path)
+    parser.add_argument('--policy-sha256')
     parser.add_argument('--manifest', type=Path)
     parser.add_argument('--manifest-sha256')
-    parser.add_argument('--state-dir', type=Path, default=Path.home() / '.local/state/nfl-research-private/player-updater')
+    parser.add_argument('--state-dir', type=Path)
     args = parser.parse_args(argv)
+    policy_prefix = 'NFL_PLAYER_ROUTINE_PROD_POLICY' if args.production else 'NFL_PLAYER_ROUTINE_POLICY'
+    if args.policy is None and (policy_path := os.environ.get(policy_prefix)) is not None:
+        args.policy = Path(policy_path)
+    if args.policy_sha256 is None:
+        args.policy_sha256 = os.environ.get(policy_prefix + '_SHA256')
+    if args.state_dir is None:
+        name = 'player-updater-prod' if args.production else 'player-updater'
+        args.state_dir = Path.home() / '.local/state/nfl-research-private' / name
+    project = development.PRODUCTION_PROJECT if args.production else development.PROJECT
     if (args.manifest is None) != (args.manifest_sha256 is None):
         parser.error('--manifest and --manifest-sha256 must be supplied together')
     if not args.recover and not (args.backfill or args.season):
         parser.error('--backfill or --season is required')
     if args.recover and (args.backfill or args.season or args.manifest):
         parser.error('--recover reads the original run scope and capture')
+    if args.review_and_apply and not (sys.stdin.isatty() and sys.stdout.isatty()):
+        parser.error('--review-and-apply requires an interactive terminal')
+    args.apply = args.apply or args.review_and_apply
     seasons = SEASONS if args.backfill else (args.season,)
     original_umask = os.umask(0o077)
     try:
@@ -364,7 +385,7 @@ def main(argv=None):
             raise ValueError('private_state_directory_required')
         if args.apply or args.recover or args.policy or args.policy_sha256:
             from ingestion.player_stats.routine_apply import Policy, routine_lock, recover_run
-            policy = Policy(args.policy, args.policy_sha256, root)
+            policy = Policy(args.policy, args.policy_sha256, root, project=project)
             if not args.recover:
                 policy.check()
             lock = routine_lock(root) if args.apply or args.recover else nullcontext()
@@ -374,7 +395,7 @@ def main(argv=None):
             if args.recover:
                 print(recover_run(root, args.recover, policy))
                 return 0
-            return run_update(args, seasons, root, policy)
+            return run_update(args, seasons, root, policy, project)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError, SQLAlchemyError) as error:
         reason = str(error) if isinstance(error, (ValueError, AcquisitionError)) and re_safe_reason(str(error)) else type(error).__name__
         print(f'Player update stopped ({reason}). Inspect the private capture and phase journals.', file=sys.stderr)
@@ -383,7 +404,7 @@ def main(argv=None):
         os.umask(original_umask)
 
 
-def run_update(args, seasons, root, policy):
+def run_update(args, seasons, root, policy, project):
     if args.apply:
         from ingestion.player_stats.routine_apply import apply_run, outstanding_journals
         if outstanding_journals(root):
@@ -395,13 +416,13 @@ def run_update(args, seasons, root, policy):
         files, payloads = acquire_sources(seasons, fetch)
         manifest = (json.dumps({'version': 1, 'files': files}, sort_keys=True) + '\n').encode()
     stage_capture(run, root / 'artifacts', files, payloads, manifest)
-    snapshot, target = live_snapshot(seasons)
+    snapshot, target = selected_snapshot(seasons, project)
     private_json(run / 'identities-v2.json', snapshot)
     previous = []
     for path in sorted(root.glob('run-*/review.json')):
         if path.parent != run:
             old = json.loads(path.read_bytes())
-            if old['status'] == 'prepared':
+            if old['status'] == 'prepared' and old['target'].get('compose_project', development.PROJECT) == project:
                 previous.append(old['sources'])
     review = build_review(run, snapshot, target, seasons, args.backfill, files, previous,
                           historical_weeks=policy.check(target)['historical_weeks'] if policy else None)
@@ -409,7 +430,7 @@ def run_update(args, seasons, root, policy):
         raise ValueError('capture_changed_during_review')
     if (run / 'manifest.json').read_bytes() != manifest:
         raise ValueError('manifest_changed_during_review')
-    current, current_target = live_snapshot(seasons)
+    current, current_target = selected_snapshot(seasons, project)
     if current['snapshot_sha256'] != snapshot['snapshot_sha256'] or current_target != target:
         raise ValueError('baseline_or_target_changed_during_review')
     private_json(run / 'review.json', review)
@@ -418,9 +439,24 @@ def run_update(args, seasons, root, policy):
         output += ('Unbounded preview only. All weeks including UNKNOWN games were treated as historical. '
                    'Recheck with a pinned policy before applying.\n')
     (run / 'review.txt').write_text(output)
-    print(output, end='')
+    if args.review_and_apply:
+        counts = review['counts']
+        print(f"Player statistics review {review['status']}. {counts['new_candidate']} new candidates, "
+              f"{counts['correction_candidate']} corrections, {counts['deferred']} deferred, "
+              f"{counts['quarantined']} quarantined.")
+        for blocker in review['blockers']:
+            print(f'Blocker: {blocker}')
+    else:
+        print(output, end='')
     print(f'Private report: {run / "review.json"}')
     if args.apply and review['status'] == 'prepared':
+        if args.review_and_apply:
+            if not (counts['new_candidate'] or counts['correction_candidate']):
+                print('No eligible player changes to import.')
+                return 0
+            if input('Approve player import? [y/N] ').strip().lower() not in ('y', 'yes'):
+                print('Player import declined.')
+                return 4
         result = apply_run(run, snapshot, review, previous, policy)
         print(f"Verified routine update: {result['admitted']} admitted, {result['selections']} statistics selections, "
               f"{result['quarantined_corrections']} corrections held for freshness review.")

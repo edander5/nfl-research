@@ -23,7 +23,7 @@ PHASES = ('identity', 'statistics')
 
 
 class Policy:
-    def __init__(self, path, pin, state_dir):
+    def __init__(self, path, pin, state_dir, *, project=development.PROJECT):
         if path is None or not pin:
             raise ValueError('pinned_standing_policy_required')
         if path.is_symlink() or path.stat().st_uid != os.geteuid() or path.stat().st_mode & 0o077:
@@ -31,12 +31,13 @@ class Policy:
         self.path = path
         self.sha256 = pin
         self.state_dir = state_dir.resolve()
+        self.project = project
         self.check(recovering=True)
 
     def check(self, target=None, *, recovering=False):
         record = pinned_json(self.path.read_bytes(), self.sha256, 'standing_policy')
         endpoint = record['target']
-        expected = stats_target(endpoint['host'], endpoint['port'], development.DATABASE)
+        expected = stats_target(endpoint['host'], endpoint['port'], development.DATABASE, project=self.project)
         reader_target = {key: expected[key] for key in ('compose_project', 'database', 'host', 'port', 'revision')}
         reader_target['reader'] = expected['verifier']
         if (record.get('version') != 1 or record.get('approved') is not True
@@ -79,20 +80,25 @@ def outstanding_journals(root):
 
 
 def writer_target(target, phase):
-    endpoint = stats_target(target['host'], target['port'], target['database'])
+    project = target['compose_project']
+    endpoint = stats_target(target['host'], target['port'], target['database'], project=project)
     if phase == 'identity':
-        endpoint['writer'] = development.WRITER
+        endpoint['writer'] = development.PRODUCTION_WRITER if project == development.PRODUCTION_PROJECT else development.WRITER
     return endpoint
 
 
 @contextmanager
 def open_phase(target, phase, *, writer=True):
     endpoint = writer_target(target, phase)
-    password = os.environ['NFL_PLAYER_ROUTINE_API_PASSWORD']
+    production = endpoint['compose_project'] == development.PRODUCTION_PROJECT
+    password_key = 'NFL_PLAYER_ROUTINE_PROD_API_PASSWORD' if production else 'NFL_PLAYER_ROUTINE_API_PASSWORD'
+    password = os.environ[password_key]
     api_url = URL.create('postgresql+psycopg', endpoint['verifier'], password,
                          endpoint['host'], endpoint['port'], endpoint['database'])
     if writer:
-        key = 'NFL_IDENTITY_DEV_WRITER_URL' if phase == 'identity' else 'NFL_PLAYER_STATS_DEV_WRITER_URL'
+        prefix = 'NFL_IDENTITY' if phase == 'identity' else 'NFL_PLAYER_STATS'
+        environment = 'PROD' if production else 'DEV'
+        key = f'{prefix}_{environment}_WRITER_URL'
         url = make_url(os.environ[key])
         if (url.drivername != api_url.drivername or url.query or not url.password or url.password == password
                 or (url.database, url.host, url.port, url.username)
@@ -109,10 +115,12 @@ def open_phase(target, phase, *, writer=True):
             api_engine.dispose()
 
 
-def source_revisions(root):
+def source_revisions(root, project):
     revisions, history = {}, []
     for path in sorted(root.glob('run-*/statistics/verified.json')):
         report = read_json(path)
+        if report['target']['compose_project'] != project:
+            continue
         if report['events']:
             history.append(report['publisher_receipts'])
         for event in report['events']:
@@ -174,7 +182,8 @@ def apply_run(run, snapshot, report, previous, policy):
     prior_path = run / 'identities-v2.json'
     manifest_sha = report['manifest_sha256']
     scope = policy.check(target)
-    revisions, history = source_revisions(run.parent)
+    project = target['compose_project']
+    revisions, history = source_revisions(run.parent, project)
     previous = [*previous, *history]
     historical = report['mode'] == 'historical_backfill'
 
@@ -219,19 +228,20 @@ def apply_run(run, snapshot, report, previous, policy):
         approved = rebuild_identities()
         if approved['proposed_gsis_ids'] != selected or approved['status'] != 'review_only':
             raise ValueError('identity_selection_changed')
-        proposal = fingerprint(write_proposal(approved, database=development.DATABASE, writer=development.WRITER))
+        identity_writer = writer_target(target, 'identity')['writer']
+        proposal = fingerprint(write_proposal(approved, database=target['database'], writer=identity_writer))
         private_json(run / 'identity-plan.json', approved)
         proof = fingerprint({'policy_sha256': policy.sha256, 'proposal_sha256': proposal, 'target': target})
         with open_phase(target, 'identity') as (writer, api, endpoint):
             mappings = apply_identity_review(
                 writer, api, rebuild_identities, approved, check_authority, run / 'identity',
-                database=development.DATABASE, writer=development.WRITER, target=target,
+                database=target['database'], writer=identity_writer, target=target,
                 proposal_sha256=proposal, approval_sha256=proof,
                 evidence={'policy_sha256': policy.sha256, 'seasons': seasons},
                 writer_guard=lambda connection: storage.database_guard(
-                    connection, endpoint, development.WRITER, identity_writer=True),
+                    connection, endpoint, identity_writer, identity_writer=True),
             )
-        latest, latest_target = routine.live_snapshot(seasons)
+        latest, latest_target = routine.selected_snapshot(seasons, project)
         verified = read_json(run / 'identity/verified.json')
         if latest_target != target or latest['snapshot_sha256'] != verified['verified_snapshot_sha256']:
             raise ValueError('baseline_changed_after_identity_commit')
@@ -260,7 +270,7 @@ def apply_run(run, snapshot, report, previous, policy):
             )
         count = len(result['events'])
     else:
-        current, current_target = routine.live_snapshot(seasons)
+        current, current_target = routine.selected_snapshot(seasons, project)
         if current_target != target or current['snapshot_sha256'] != latest['snapshot_sha256']:
             raise ValueError('stale_baseline_before_noop')
         check_authority()

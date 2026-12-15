@@ -149,9 +149,13 @@ def import_database(request, pg_engine):
 
 
 @pytest.fixture
-def importer(import_database):
+def importer(request, import_database):
     pg_engine = import_database
-    writer_role = DEV_WRITER if pg_engine.url.database == development.DATABASE else WRITER
+    project = getattr(request, 'param', development.PROJECT)
+    with pg_engine.connect() as connection:
+        endpoint = target(*connection.execute(text('SELECT host(inet_server_addr()), inet_server_port()')).one(),
+                          pg_engine.url.database, project=project)
+    writer_role = endpoint['writer']
     with pg_engine.begin() as connection:
         connection.exec_driver_sql(
             f"CREATE ROLE {writer_role} LOGIN NOINHERIT CONNECTION LIMIT 1 PASSWORD '{scram_verifier(WRITER_PASSWORD)}'")
@@ -191,9 +195,6 @@ def importer(import_database):
                source_artifact_id=artifact(connection, 'registry'), source_line=2, source_record_sha256=HASH)
     writer = create_engine(pg_engine.url.set(username=writer_role, password=WRITER_PASSWORD), hide_parameters=True)
     api = create_engine(pg_engine.url.set(username='nfl_api', password=API_PASSWORD), hide_parameters=True)
-    with api.begin() as connection:
-        endpoint = target(*connection.execute(text('SELECT host(inet_server_addr()), inet_server_port()')).one(),
-                          pg_engine.url.database)
     try:
         yield writer, api, endpoint, player_id, teams
     finally:
