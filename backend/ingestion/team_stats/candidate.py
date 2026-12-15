@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ingestion.team_stats.source import LICENSE_URL, SEASONS, capture, read_input, source_url
-from ingestion.team_stats.validation import audit, aware_time, canonical_map, reference_list
+from ingestion.team_stats.validation import AUDIT_VERSION, audit, aware_time, canonical_map, reference_list
 from ingestion.validation import validate_bytes, record_hash
 
 DEFINITION = 'net_pass_negative_sacks_v1'
@@ -77,7 +77,7 @@ def load_candidate(audit_path, artifact_dir, schedule_path, identity_path, refer
     try:
         audit_data = read_input(audit_path)
         report = json.loads(audit_data)
-        require(type(report.get('version')) is int and report['version'] == 1
+        require(type(report.get('version')) is int and report['version'] in (1, AUDIT_VERSION)
                 and type(report.get('audit_exit_code')) is int and report['audit_exit_code'] == 0 and report.get('errors') == []
                 and report.get('identity_scope') == 'canonical_export_and_schedule'
                 and report.get('database_access') is False and report.get('rankings_published') is False
@@ -103,7 +103,7 @@ def load_candidate(audit_path, artifact_dir, schedule_path, identity_path, refer
             data = read_input(path)
             validate_receipt(recorded['receipt'], data, year)
             require(digest(data) == sha and recorded.get('state') == 'audited', 'artifact_hash_mismatch')
-            checked = audit(data, year, schedule, identities, refs)
+            checked = audit(data, year, schedule, identities, refs, version=report['version'])
             require(not checked['errors'] and checked['sack_convention'] == 'negative_validated_against_reviewed_reference'
                     and not any(v['missing_reported_score_games'] for v in checked['coverage'].values()), 'statistics_contract_failed')
             for field in ('matched_games', 'sha256', 'rows_read', 'coverage', 'sack_convention', 'references'):
@@ -123,8 +123,11 @@ def load_candidate(audit_path, artifact_dir, schedule_path, identity_path, refer
                     require(all(type(v) is int and -(2**31) <= v < 2**31 for v in values.values())
                             and values['original_sack_yards'] <= 0
                             and values['net_passing_yards'] == values['gross_passing_yards'] + values['original_sack_yards'], 'invalid_net_values')
-                    teams.append(dict(team_id=t['canonical_team_id'], code=t['team'], values=values,
-                                      raw=raw, row_sha256=record_hash(raw), line=t['source_line']))
+                    team = dict(team_id=t['canonical_team_id'], code=t['team'], values=values,
+                                raw=raw, row_sha256=record_hash(raw), line=t['source_line'])
+                    if report['version'] >= 2:
+                        team['punt_attempts'] = t['punt_attempts']
+                    teams.append(team)
                 pair = dict(game_id=game['canonical_game_id'], source_game_id=game['source_game_id'],
                             season=year, teams=sorted(teams, key=lambda t: t['team_id']), definition=DEFINITION)
                 pair['content_sha256'] = pair_hash(pair)
@@ -133,6 +136,8 @@ def load_candidate(audit_path, artifact_dir, schedule_path, identity_path, refer
         evidence = dict(audit_sha256=digest(audit_data), schedule_sha256=digest(schedule_data),
                         identities_sha256=digest(identity_data), references_sha256=digest(refs_data),
                         receipts=receipts, definition=DEFINITION, completion_eligibility='unverified')
+        if report['version'] >= 2:
+            evidence['audit_version'] = report['version']
         return Candidate(candidate_fingerprint(evidence, pairs, blobs), evidence, tuple(pairs), blobs)
     except StatsRejected:
         raise

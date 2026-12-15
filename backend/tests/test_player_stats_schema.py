@@ -10,7 +10,7 @@ from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.exc import DBAPIError
 
 from app.core.config import Settings
-from app.db.roles import API_STATS_COLUMNS, PLAYER_STATS, SCHEDULE, STATS
+from app.db.roles import PLAYER_STATS, SCHEDULE, STATS, installed_api_stats_columns
 from app.models import (
     Game, Player, PlayerGameStatRevision, PlayerGameStatsAccepted,
     PlayerGameStatSelectionEvent, PlayerIdentifier, PlayerStatsBatch, SourceArtifact, Team, TeamAlias,
@@ -243,7 +243,7 @@ def test_additive_upgrade_catalog(pg_engine):
     with pg_engine.connect() as connection:
         catalog = inspect(connection)
         assert set(PLAYER_STATS) <= set(catalog.get_table_names())
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0004_player_identity_sources"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0005_team_punts"
         assert catalog.get_pk_constraint("player_game_stats_accepted")["constrained_columns"] == ["player_id", "game_id"]
         assert any(index["column_names"] == ["game_id", "player_id"] for index in
                    catalog.get_indexes("player_game_stats_accepted"))
@@ -311,7 +311,7 @@ def test_upgrade_preserves_existing_schedule_and_accepted_team_stats(pg_engine):
                     TeamStatsAccepted.game_id == game,
                 ).values(pair_id=corrected_pair, batch_id=correction_batch, generation=2))
                 connection.exec_driver_sql("GRANT SELECT ON teams, team_aliases, games, source_artifacts TO nfl_api")
-                for table, columns in API_STATS_COLUMNS.items():
+                for table, columns in installed_api_stats_columns(connection).items():
                     connection.exec_driver_sql(f"GRANT SELECT ({', '.join(columns)}) ON {table} TO nfl_api")
             with scratch.begin() as connection:
                 config.attributes["connection"] = connection

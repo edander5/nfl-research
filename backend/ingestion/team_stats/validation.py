@@ -16,6 +16,18 @@ REQUIRED = {'season', 'week', 'season_type', 'team', 'opponent_team',
 METRICS = ('passing_yards', 'sack_yards_lost', 'rushing_yards')
 OPTIONAL_NUMBERS = ('sacks_suffered', 'points_scored', 'points_allowed')
 NULLS = {'', 'NA', 'NULL'}
+AUDIT_VERSION = 2
+
+
+def punt_attempts(token):
+    if token is None or token in NULLS:
+        return None
+    if not re.fullmatch(r'[0-9]+', token):
+        raise ValueError('invalid_punt_attempts')
+    digits = token.lstrip('0') or '0'
+    if len(digits) > 10 or int(digits) > 2**31 - 1:
+        raise ValueError('invalid_punt_attempts')
+    return int(digits)
 
 
 def number(token):
@@ -106,7 +118,7 @@ def reference_list(raw):
     return refs
 
 
-def audit(data, season, schedule, canonical=None, references=()):
+def audit(data, season, schedule, canonical=None, references=(), *, version=AUDIT_VERSION):
     problems, warnings, parsed = [], [], []
     def issue(code, line=None, field=None):
         problems.append(dict(code=code, line=line, field=field))
@@ -121,6 +133,9 @@ def audit(data, season, schedule, canonical=None, references=()):
         if (len(header) != len(set(header)) or not REQUIRED <= set(header)
                 or any(not h or h.strip() != h for h in header)):
             issue('invalid_headers')
+            return result
+        if version >= 2 and 'pt_att' not in header:
+            issue('missing_punt_attempts_header', field='pt_att')
             return result
         result['headers'] = header
         counts = {h: Counter() for h in header}
@@ -145,6 +160,14 @@ def audit(data, season, schedule, canonical=None, references=()):
                         counts[k]['integral_numeric'] += 1
                     except (ValueError, InvalidOperation):
                         counts[k]['text_or_other_numeric'] += 1
+            if version >= 2:
+                try:
+                    punts = punt_attempts(raw['pt_att'])
+                except ValueError:
+                    issue('invalid_punt_attempts', line, 'pt_att')
+                    continue
+                if punts is None:
+                    warnings.append(f"Punt attempts unavailable for source line {line}.")
             try:
                 if any(v != v.strip() for v in values):
                     raise ValueError()
@@ -155,6 +178,8 @@ def audit(data, season, schedule, canonical=None, references=()):
                         or not team or not opponent or team == opponent):
                     raise ValueError()
                 nums = {k: number(raw[k]) for k in (*METRICS, *OPTIONAL_NUMBERS) if k in raw}
+                if version >= 2:
+                    nums['punt_attempts'] = punts
                 if any(nums[k] is None for k in METRICS):
                     issue('missing_metric', line)
                 if any(nums.get(k) is not None and nums[k] < 0 for k in OPTIONAL_NUMBERS):
@@ -306,6 +331,8 @@ def audit(data, season, schedule, canonical=None, references=()):
                                 reported_points_allowed=opp_score, source_points_scored=n.get('points_scored'),
                                 source_points_allowed=n.get('points_allowed'), points_source='schedule_reported_not_independent',
                                 status='UNKNOWN', completed_before_cutoff='unverified'))
+            if version >= 2:
+                details[-1]['punt_attempts'] = n['punt_attempts']
         if not any(p['line'] in {r['line'] for r in rows} for p in problems):
             result['matched_games'].append(dict(source_game_id=gid,
                 canonical_game_id=canonical['games'][gid]['id'] if canonical else None, teams=details))
@@ -324,6 +351,10 @@ def audit(data, season, schedule, canonical=None, references=()):
             weeks=dict(sorted(Counter(str(r['week']) for r in parsed if r['stage'] == stage).items(), key=lambda x: int(x[0]))),
             missing_schedule_games=missing, missing_reported_score_games=sorted(scored-found),
             note='Missing scheduled games are not certified completed or due; scored games are not finality evidence.')
+        if version >= 2:
+            known = sum(row['nums']['punt_attempts'] is not None for gid in found for row in pairs[gid])
+            result['coverage'][stage].update(punt_attempts_known_rows=known,
+                                             punt_attempts_unavailable_rows=2 * len(found) - known)
     result['source_identity_paired_games'] = len(accepted)
     result['canonical_identity_paired_games'] = len(accepted) if canonical else None
     result['net_metrics_validated_games'] = len(accepted) if result['sack_convention'] != 'unverified' and not problems else 0

@@ -1,5 +1,8 @@
 # Task 011 — read-only accepted NFL team statistics
 
+Migration `0005_team_punts` adds nullable `punt_attempts` to the team game log and
+per-game team-stat reads through the owner grant below. See [source, coverage and backfill](team-punts.md).
+
 Task 026 adds adjacent [Game Total historical research](game-total-research-api.md)
 at `GET /api/teams/{team_id}/game-research`, reusing accepted-game selection without
 altering the existing team-statistics, trends or ranking contracts below.

@@ -1,4 +1,4 @@
-"""Guarded development team-stat import/rollback. Dry-run is the default."""
+"""Guarded development team-stat import, rollback and punt backfill. Dry-run is the default."""
 import argparse
 import json
 import os
@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.db.session import make_engine
 from ingestion.team_stats.candidate import StatsRejected, load_candidate, archive_candidate
+from ingestion.team_stats.punt_backfill import apply_punt_backfill, plan_punt_backfill
 from ingestion.team_stats.storage import inspect, plan_import, plan_rollback, apply_import, apply_rollback
 
 
@@ -21,6 +22,7 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--audit', type=Path)
     mode.add_argument('--rollback-batch')
+    mode.add_argument('--backfill-punts', action='store_true')
     parser.add_argument('--artifact-dir', type=Path)
     parser.add_argument('--schedule', type=Path)
     parser.add_argument('--identity-map', type=Path)
@@ -49,7 +51,7 @@ def main(argv=None):
                 raise StatsRejected('audit_inputs_required')
             candidate = load_candidate(args.audit, args.artifact_dir, args.schedule, args.identity_map, args.references)
             archives = archive_candidate(candidate, args.archive_dir)
-        else:
+        elif args.rollback_batch is not None:
             from uuid import UUID
             UUID(args.rollback_batch)
         settings = Settings()
@@ -60,12 +62,17 @@ def main(argv=None):
         engine = make_engine(settings)
         with Session(engine) as session, session.begin():
             phase = 'transaction'
-            if args.apply:
+            if args.backfill_punts and args.apply:
+                result = apply_punt_backfill(session, args.approve_review)
+            elif args.apply:
                 result = (apply_import(session, candidate, archives, args.approve_review) if candidate
                           else apply_rollback(session, args.rollback_batch, args.approve_review))
             else:
-                state = inspect(session)
-                plan = plan_import(state, candidate) if candidate else plan_rollback(session, state, args.rollback_batch)
+                if args.backfill_punts:
+                    plan = plan_punt_backfill(session)
+                else:
+                    state = inspect(session)
+                    plan = plan_import(state, candidate) if candidate else plan_rollback(session, state, args.rollback_batch)
                 result = dict(outcome='dry_run', plan=plan)
                 if plan['blockers']:
                     result['outcome'], code = 'blocked', 2

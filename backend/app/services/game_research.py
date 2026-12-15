@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from app.schemas.game_research import (GameResearchResponse, GameTotalResearch, GameTotalSummary,
     HistoricalSpreadReference, MarginObservation, MarginSummary, SpreadResearch, MoneylineResearch,
+    PUNT_MARKETS, PuntObservation, PuntResearch, PuntSummary,
     GameTotalObservation, TeamTotalObservation, TeamTotalSummary, TeamTotalResearch, GameResearchMeta, HistoricalTotalReference, ReferenceTotalProvenance)
 from app.services.markets import compare, number, source_record_error
 from app.services.team_stats import TeamStatsService, validate_matchup, view
@@ -71,13 +72,30 @@ class GameResearchService(TeamStatsService):
         team_total = filters.market == 'TEAM_TOTAL'
         margin_market = filters.market in ('SPREAD', 'MONEYLINE')
         moneyline = filters.market == 'MONEYLINE'
-        observations = []
+        punt_market = filters.market in PUNT_MARKETS
+        observations, values = [], []
         for row in rows:
             record = view(row)
             own, other = record.reported_points_scored, record.reported_points_allowed
             combined = own+other if own is not None and other is not None else None
+            if punt_market:
+                own_punts, other_punts = row['team_punt_attempts'], row['opponent_punt_attempts']
+                value = own_punts
+                if filters.market == 'TOTAL_GAME_PUNTS':
+                    value = own_punts + other_punts if own_punts is not None and other_punts is not None else None
+                if value is not None:
+                    values.append(value)
+                observations.append(PuntObservation(**record.model_dump(), combined_points=combined,
+                    scores_available=combined is not None, team_punt_attempts=own_punts,
+                    opponent_punt_attempts=other_punts, punt_count=value, outcome=total_outcome(value, filters.line),
+                    outcome_unavailable_reason=('punts_unavailable' if value is None else
+                                                'threshold_required' if filters.line is None else None),
+                    reference_total=HistoricalTotalReference(unavailable_reason='not_applicable')))
+                continue
             margin = own-other if own is not None and other is not None else None
             points = margin if margin_market else own if team_total else combined
+            if points is not None:
+                values.append(points)
             observation_model = MarginObservation if margin_market else TeamTotalObservation if team_total else GameTotalObservation
             observations.append(observation_model(**record.model_dump(), combined_points=combined,
                 **({'scoring_margin': margin, 'reference_spread': reference_spread(row,margin) if not moneyline else HistoricalSpreadReference(unavailable_reason='not_applicable')} if margin_market else {'team_points': own} if team_total else {}),
@@ -87,7 +105,6 @@ class GameResearchService(TeamStatsService):
                 reference_total=(HistoricalTotalReference(unavailable_reason='team_total_reference_unavailable')
                                  if team_total else HistoricalTotalReference(unavailable_reason='not_applicable') if margin_market else reference_total(row, points))))
         count = len(observations)
-        values = [(game.scoring_margin if margin_market else game.team_points if team_total else game.combined_points) for game in observations if game.scores_available]
         usable = len(values)
         counts = {side: sum(game.outcome == side for game in observations) for side in ('OVER', 'UNDER', 'PUSH', 'WIN', 'LOSS', 'TIE', 'COVER', 'FAIL')}
         threshold = filters.line is not None or moneyline
@@ -96,10 +113,14 @@ class GameResearchService(TeamStatsService):
         complete = filters.game_limit is None or count == filters.game_limit
         unavailable = reason in ('matchup_kickoff_unknown', 'opponent_identity_unknown')
         availability = ('UNAVAILABLE' if unavailable else 'EMPTY' if count == 0 else
-                        'PARTIAL' if not complete or usable < count or (not moneyline and reference_count < count) else 'AVAILABLE')
-        summary_model = MarginSummary if margin_market else TeamTotalSummary if team_total else GameTotalSummary
+                        'PARTIAL' if not complete or usable < count or
+                        (not moneyline and not punt_market and reference_count < count) else 'AVAILABLE')
+        summary_model = PuntSummary if punt_market else MarginSummary if margin_market else TeamTotalSummary if team_total else GameTotalSummary
         average = sum(values)/usable if usable else None
-        if margin_market:
+        if punt_market:
+            summary_fields = dict(average_punt_count=average, games_with_usable_punt_counts=usable,
+                                  games_without_usable_punt_counts=count-usable)
+        elif margin_market:
             summary_fields = dict(average_margin=average,
                 win_count=counts['WIN'] if moneyline else None,
                 loss_count=counts['LOSS'] if moneyline else None,
@@ -109,20 +130,27 @@ class GameResearchService(TeamStatsService):
                 hit_rate_denominator_policy='usable_scores_including_ties' if moneyline else 'usable_scores_including_pushes')
         else:
             summary_fields = {'average_team_points' if team_total else 'average_combined_points': average}
-        summary = summary_model(eligible_game_count=count, games_with_usable_scores=usable,
-            games_without_usable_scores=count-usable, **summary_fields,
+        scored = sum(game.scores_available for game in observations)
+        summary = summary_model(eligible_game_count=count, games_with_usable_scores=scored,
+            games_without_usable_scores=count-scored, **summary_fields,
             over_count=counts['OVER'] if threshold and not margin_market else None, under_count=counts['UNDER'] if threshold and not margin_market else None,
             push_count=counts['PUSH'] if threshold and not moneyline else None, hit_rate=numerator/usable if threshold and usable else None,
             hit_rate_numerator=numerator, hit_rate_denominator=usable if threshold else None,
-            outcomes_unavailable_reason='threshold_required' if not threshold else 'no_usable_scores' if not usable else None)
-        research_model = MoneylineResearch if moneyline else SpreadResearch if margin_market else TeamTotalResearch if team_total else GameTotalResearch
+            outcomes_unavailable_reason='threshold_required' if not threshold else
+                ('no_usable_punt_counts' if punt_market else 'no_usable_scores') if not usable else None)
+        market_fields = {'market': filters.market} if punt_market else {}
+        research_model = PuntResearch if punt_market else MoneylineResearch if moneyline else SpreadResearch if margin_market else TeamTotalResearch if team_total else GameTotalResearch
         return GameResearchResponse(data=research_model(team=team, season=filters.season,
             season_type=filters.season_type, matchup_id=filters.matchup_id, opponent_id=meta['matchup_opponent_id'],
             window=filters.window, requested_game_count=filters.game_limit, line=filters.line,
             threshold_origin='MANUAL' if filters.line is not None else None, side=filters.side, availability=availability,
-            observations=observations, summary=summary), meta=GameResearchMeta(
+            observations=observations, summary=summary, **market_fields), meta=GameResearchMeta(
                 cutoff_utc=meta['matchup_scheduled_kickoff_utc'], unavailable_reason=reason,
                 **({
+                    'score_semantics': 'Team Punts uses the selected team count. Total Game Punts requires both counts from the same accepted pair. The metric uses nflverse pt_att, which excludes blocked punts classified in pt_blocked. Missing counts remain unavailable.',
+                    'threshold_semantics': 'Manual Decimal line compares punt counts. Hit rate is selected-side hits divided by games with usable punt counts, including pushes. No line or no usable punt counts means unavailable rate.',
+                    'reference_semantics': 'Historical punt lines are unavailable. Manual lines are hypothetical research thresholds.',
+                } if punt_market else {
                     'score_semantics': 'Scoring margin is selected-team points minus opponent points, requiring both reported scores. UNKNOWN and unverified finality remain explicit.',
                     'threshold_semantics': ('Descriptive WIN/LOSS/TIE by score margin. Win rate = wins / usable score pairs, including ties; not sportsbook settlement, prices or implied probability.' if moneyline else 'Selected-team signed handicap: COVER when margin + Decimal handicap > 0, FAIL when < 0, PUSH on equality. Hit rate = covers / usable score pairs, including pushes; no line means unavailable ATS outcomes. Margin chart threshold is the negative of the handicap.'),
                     'reference_semantics': 'No moneyline prices are supplied. Spread references use existing identity/hash-validated nflverse orientation (raw spread for away, negated for home); unknown bookmaker/publication timing, never verified closing odds.',
@@ -139,7 +167,8 @@ class GameResearchService(TeamStatsService):
                 scheduled_games_without_accepted_statistics=meta['scheduled_count']-meta['eligible_count'],
                 selected_unknown_status_games=sum(game.status == 'UNKNOWN' for game in observations),
                 selected_unverified_score_games=sum(game.score_finality != 'CONFIRMED_FINAL' for game in observations),
-                games_with_reference_total=0 if margin_market else reference_count, games_without_reference_total=count if margin_market else count-reference_count,
+                games_with_reference_total=0 if margin_market else reference_count,
+                games_without_reference_total=0 if punt_market else count if margin_market else count-reference_count,
                 **({'games_with_reference_spread': reference_count, 'games_without_reference_spread': count-reference_count} if margin_market else {}),
-                window_complete=complete and count > 0, scores_complete=count > 0 and usable == count,
-                references_complete=count > 0 and (moneyline or reference_count == count)))
+                window_complete=complete and count > 0, scores_complete=count > 0 and scored == count,
+                references_complete=count > 0 and (moneyline or (not punt_market and reference_count == count))))

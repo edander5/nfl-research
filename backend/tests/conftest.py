@@ -34,7 +34,7 @@ def pg_engine():
             if os.environ.get("TEST_USE_RESTORED_SCHEMA") == "1":
                 assert connection.exec_driver_sql(
                     'SELECT version_num FROM public.alembic_version'
-                ).scalar_one() == '0004_player_identity_sources'
+                ).scalar_one() == '0005_team_punts'
             else:
                 connection.exec_driver_sql('SET LOCAL ROLE nfl_owner')
                 cfg.attributes["connection"] = connection

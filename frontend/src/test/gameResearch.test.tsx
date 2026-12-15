@@ -79,6 +79,60 @@ function apply(value:string){fireEvent.change(screen.getByLabelText('Custom Game
 async function loaded(){return within(section()).findByRole('table',{name:/Historical Game Total log/});}
 afterEach(()=>{document.documentElement.classList.remove('dark');localStorage.removeItem('nfl-research-theme');});
 
+function puntFixture(url:string):GameResearchResponse {
+  const params=new URL(url,'http://test').searchParams;
+  const market=params.get('market');
+  const response=fixture(url);
+  if (market!=='TEAM_PUNTS' && market!=='TOTAL_GAME_PUNTS') return response;
+  const {data,meta}=response;
+  data.market=market;
+  const total=market==='TOTAL_GAME_PUNTS';
+  const values=total?[5,3,null,null]:[2,0,0,null];
+  for (const [index,row] of data.observations.entries()) {
+    const count=values[index];
+    row.team_punt_attempts=[2,0,0,null][index];
+    row.opponent_punt_attempts=[3,3,null,null][index];
+    row.punt_count=count;
+    row.outcome=count===null||data.line===null?'UNDETERMINED':count>Number(data.line)?'OVER':count<Number(data.line)?'UNDER':'PUSH';
+    row.outcome_unavailable_reason=count===null?'punts_unavailable':data.line===null?'threshold_required':null;
+    row.reference_total={...row.reference_total,line:null,outcome:'UNDETERMINED',unavailable_reason:'not_applicable'};
+  }
+  const usable=total?2:3;
+  const count=(outcome:string)=>data.line===null?null:data.observations.filter(row=>row.outcome===outcome).length;
+  const hits=count(data.side);
+  Object.assign(data.summary,{
+    average_combined_points:null,average_punt_count:total?4:2/3,games_with_usable_punt_counts:usable,
+    games_without_usable_punt_counts:data.observations.length-usable,over_count:count('OVER'),under_count:count('UNDER'),
+    push_count:count('PUSH'),hit_rate_numerator:hits,hit_rate_denominator:data.line===null?null:usable,
+    hit_rate:hits===null?null:hits/usable,hit_rate_denominator_policy:'usable_punt_counts_including_pushes',
+  });
+  Object.assign(meta,{games_with_reference_total:0,games_without_reference_total:0,references_complete:false});
+  return response;
+}
+
+it('renders both punt markets with count coverage, a distinct zero, and push-inclusive manual results',async()=>{
+  const fetcher=mock(url=>json(puntFixture(url)));open();await loaded();
+  fireEvent.change(screen.getByLabelText('Research market'),{target:{value:'TEAM_PUNTS'}});
+  const teamLog=await screen.findByRole('table',{name:/Historical Team Punts log/});
+  expect(within(teamLog).getAllByText('0')).toHaveLength(2);
+  expect(within(teamLog).getByLabelText('Team Punts unavailable')).toBeInTheDocument();
+  expect(within(teamLog).queryByText(/reference total/i)).not.toBeInTheDocument();
+  expect(screen.getByText(/3 of 4 selected games have punt counts/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Research market'),{target:{value:'TOTAL_GAME_PUNTS'}});
+  await screen.findByRole('table',{name:/Historical Total Game Punts log/});
+  fireEvent.change(screen.getByLabelText('Custom Total Game Punts line'),{target:{value:'3'}});
+  fireEvent.click(screen.getByRole('button',{name:'Apply line'}));
+  expect(await screen.findByText('50%')).toBeInTheDocument();
+  expect(screen.getByText('1 / 0 / 1')).toBeInTheDocument();
+  expect(screen.getByText('2 games with usable punt counts, including pushes.')).toBeInTheDocument();
+  const totalLog=screen.getByRole('table',{name:/Historical Total Game Punts log/});
+  expect(within(totalLog).getAllByLabelText('Total Game Punts unavailable')).toHaveLength(2);
+  const totalChart=screen.getByRole('region',{name:'Total Game Punts history chart'});
+  expect(within(totalChart).getAllByRole('img').map(bar=>bar.getAttribute('data-game-id')))
+    .toEqual(within(totalLog).getAllByRole('row').slice(1).map(row=>row.getAttribute('data-game-id')).reverse());
+  expect(fetcher.mock.calls.some(([url])=>url.includes('market=TOTAL_GAME_PUNTS')&&url.includes('line=3'))).toBe(true);
+});
+
 it('starts with away-team L5, no invented line, and identical game IDs in chronological chart/newest log',async()=>{
   const fetcher=mock();open();await loaded();
   expect(screen.getByLabelText('Research window')).toHaveValue('L5');

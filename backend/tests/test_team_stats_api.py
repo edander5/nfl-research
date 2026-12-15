@@ -32,7 +32,7 @@ def row():
     return dict(game_id=uuid4(),source_game_id='synthetic-game',season=2026,season_type='REG',week=9,
         scheduled_kickoff_utc=now,source_gameday=now.date(),status='UNKNOWN',
         team_id=uuid4(),team_code='AAA',team_name='Synthetic A',opponent_id=uuid4(),opponent_code='BBB',opponent_name='Synthetic B',
-        side='HOME',gross_passing_yards=200,original_sack_yards=-15,net_passing_yards=185,rushing_yards=-2,
+        side='HOME',gross_passing_yards=200,original_sack_yards=-15,net_passing_yards=185,rushing_yards=-2,punt_attempts=0,
         net_passing_yards_allowed=100,rushing_yards_allowed=0,reported_points_scored=0,reported_points_allowed=None,
         accepted_pair_id=uuid4(),selection_generation=3,revision_recorded_at=now,schedule_source_artifact_id=uuid4(),
         artifact_id=uuid4(),provider='nflverse',artifact_sha256='a'*64,origin_status='DECLARED',
@@ -141,12 +141,14 @@ def test_http_success_and_errors(row):
         path=f'/api/teams/{row["team_id"]}/games?season=2026&season_type=REG'
         response=client.get(path)
         assert response.status_code==200 and set(response.json())=={'data','meta'}
-        away=dict(row,side='AWAY',team_id=row['opponent_id'],team_code='BBB',team_name='Synthetic B',
+        assert response.json()['data'][0]['punt_attempts']==0
+        away=dict(row,side='AWAY',team_id=row['opponent_id'],team_code='BBB',team_name='Synthetic B',punt_attempts=None,
                   opponent_id=row['team_id'],opponent_code='AAA',opponent_name='Synthetic A')
         r.game.return_value=[row,away]
         game_response=client.get(f'/api/games/{row["game_id"]}/team-stats')
         assert game_response.status_code==200
         assert [x['side'] for x in game_response.json()['data']]==['HOME','AWAY']
+        assert [x['punt_attempts'] for x in game_response.json()['data']]==[0,None]
         assert all(x['status']=='UNKNOWN' for x in game_response.json()['data'])
         r.game.return_value=[]
         assert client.get(f'/api/games/{row["game_id"]}/team-stats').json()['meta']['statistics_available'] is False
@@ -176,10 +178,14 @@ def test_actual_api_login_column_grants_and_denials(pg_engine):
     try:
         with engine.connect() as c, c.begin():
             assert c.scalar(text('SELECT session_user'))=='nfl_api'
-            c.execute(accepted_query()).all()
+            c.execute(accepted_query(include_punts=True)).all()
+            assert not c.scalar(text("SELECT has_table_privilege('nfl_api', 'team_game_punt_revisions', 'SELECT')"))
             for table,columns in API_STATS_COLUMNS.items():
                 c.exec_driver_sql(f"SELECT {', '.join(columns)} FROM {table}").all()
             for statement in ('SELECT raw_source_record FROM team_game_stat_revisions',
+                'INSERT INTO team_game_punt_revisions DEFAULT VALUES',
+                'UPDATE team_game_punt_revisions SET punt_attempts=5',
+                'DELETE FROM team_game_punt_revisions', 'TRUNCATE team_game_punt_revisions',
                 "INSERT INTO team_stats_batches(id,kind,candidate_sha256,review_token,evidence) VALUES(gen_random_uuid(),'IMPORT',repeat('a',64),repeat('b',64),'{}')",
                 'SELECT review_token FROM team_stats_batches',
                 'SELECT batch_id FROM team_stats_pairs','SELECT batch_id FROM team_stats_accepted',

@@ -1,5 +1,9 @@
 # Task 026 — Game Total historical research API
 
+The same endpoint also supports Team Punts and Total Game Punts. See the
+[punt research contract](team-punts.md#market-research) for count availability,
+manual lines, and the live data prerequisites.
+
 Backend-only implementation using existing accepted team/game statistics and schedule references. No frontend, database schema/migration/permission, ingestion, external source, dependency, Docker configuration or accepted NFL data changes. This owner-approved scope extends Task 025's first-slice proposal to L20, SEASON, H2H and historical **reference total** enrichment now; those portions must not be reimplemented as later roadmap tasks.
 
 ## Endpoint and inputs

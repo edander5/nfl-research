@@ -583,3 +583,26 @@ in the selected season and stage. In Game Preview the sample excludes the
 selected matchup and all kickoffs at or after it. An unknown matchup kickoff
 makes trends unavailable. [Trends API](team-performance-trends.md) ·
 [Game Preview trends](team-performance-trends-ui.md).
+
+## Historical team punt counts
+
+Owner approved validation of nflverse weekly `pt_att`, append-only counts tied to
+team-stat revisions, an archive-verified backfill under the shared import lock, and
+nullable counts in existing team-stat reads. Keep pair identity and preserve zero
+as a known count. The migration, grants, and backfill on a live database require
+separate approval. See [source evidence and review procedure](team-punts.md).
+
+## Team Punts and Total Game Punts research
+
+Owner approved both punt markets in the shared Game Preview Market Research section.
+Use the existing pre-matchup history selection, exact manual thresholds and
+push-inclusive samples. Total Game Punts requires both sides of one accepted revision.
+See [the punt research contract](team-punts.md#market-research).
+
+## Development activation of team punts
+
+Owner approved the development migration, column-only API grants, and guarded
+backfill on December 14, 2026 in America/Phoenix. Development advanced to
+`0005_team_punts` after a private backup. The archive review and verification
+covered all 3,512 team revisions with zero gaps. The running development API served
+both punt markets. [Execution record](team-punts.md#development-execution).

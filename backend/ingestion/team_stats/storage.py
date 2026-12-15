@@ -8,6 +8,7 @@ from sqlalchemy import select, text
 
 from app.models import (Game, SourceArtifact, Team, TeamAlias, TeamStatsBatch, TeamStatsPair,
                         TeamGameStatRevision, TeamStatsAccepted, TeamStatsSelectionEvent)
+from app.models.team_stats import TeamGamePuntRevision
 from ingestion.team_stats.candidate import DEFINITION, StatsRejected, digest, fingerprint, pair_hash, require, load_candidate, validate_receipt, candidate_fingerprint
 from ingestion.team_stats.source import read_input
 from ingestion.validation import record_hash
@@ -38,7 +39,7 @@ def validate_history(selections, events):
     return grouped
 
 
-def inspect(session):
+def inspect(session, *, verify_selected_archives=True):
     clean_session(session)
     require(session.scalar(text('select current_database()')) in ('nfl_research_dev', 'nfl_research_test'), 'database_guard')
     session.execute(text("SET LOCAL lock_timeout = '5s'"))
@@ -57,8 +58,9 @@ def inspect(session):
     events = list(session.scalars(select(TeamStatsSelectionEvent).execution_options(populate_existing=True)))
     history = validate_history(selections, events)
     validated_sources = set()
-    for gid, selected in selections.items():
-        validate_stored_pair(str(selected.pair_id), games, pairs, rows, artifacts, validated_sources)
+    if verify_selected_archives:
+        for selected in selections.values():
+            validate_stored_pair(str(selected.pair_id), games, pairs, rows, artifacts, validated_sources)
     baseline = fingerprint(dict(events=sorted([columns(e) for e in events], key=lambda e: (str(e['game_id']), e['generation'])), games=sorted([columns(g) for g in games.values()], key=lambda g: str(g['id'])),
         teams=sorted([columns(t) for t in teams.values()], key=lambda t: str(t['id'])), aliases=aliases,
         selections=sorted([columns(s) for s in selections.values()], key=lambda s: str(s['game_id'])),
@@ -69,7 +71,7 @@ def inspect(session):
                 rows=rows, artifacts=artifacts, history=history, baseline_sha256=baseline)
 
 
-def validate_stored_pair(identifier, games, pairs, rows, artifacts, validated_sources=None):
+def validate_stored_pair(identifier, games, pairs, rows, artifacts, validated_sources=None, *, verify_archive=True):
     pair = pairs.get(identifier)
     require(pair is not None and str(pair.game_id) in games, 'missing_stored_pair')
     game = games[str(pair.game_id)]
@@ -88,24 +90,31 @@ def validate_stored_pair(identifier, games, pairs, rows, artifacts, validated_so
     require(pair_hash(dict(game_id=str(pair.game_id), definition=DEFINITION, teams=payload)) == pair.content_sha256, 'stored_pair_hash_mismatch')
     artifact = artifacts.get(str(pair.source_artifact_id))
     require(artifact is not None and artifact.provider == 'nflverse' and artifact.origin_status == 'DECLARED', 'stored_provenance_invalid')
+    if not verify_archive:
+        return
     if validated_sources is not None and (str(artifact.id), game.season) in validated_sources:
         return
+    read_stored_archive(artifact, game.season)
+    if validated_sources is not None:
+        validated_sources.add((str(artifact.id), game.season))
+
+
+def read_stored_archive(artifact, season):
     try:
         path = Path(artifact.artifact_path)
         require(not path.is_symlink(), 'stored_archive_mismatch')
         data = read_input(path)
         require(digest(data) == artifact.sha256 and len(data) == artifact.byte_size, 'stored_archive_mismatch')
         provenance = json.loads(artifact.provenance_notes or '{}')
-        require(provenance.get('kind') == 'team_stats', 'stored_provenance_invalid')
-        validate_receipt(provenance['receipt'], data, game.season)
+        require(isinstance(provenance, dict) and provenance.get('kind') == 'team_stats', 'stored_provenance_invalid')
+        validate_receipt(provenance['receipt'], data, season)
     except OSError:
         raise StatsRejected('stored_archive_missing') from None
     except (KeyError, ValueError) as exc:
         if isinstance(exc, StatsRejected):
             raise
         raise StatsRejected('stored_provenance_invalid') from None
-    if validated_sources is not None:
-        validated_sources.add((str(artifact.id), game.season))
+    return data
 
 
 def plan_import(state, candidate):
@@ -136,7 +145,9 @@ def plan_import(state, candidate):
                 kind='initial_pair' if previous is None else 'historical_correction' if pair['season'] < 2026 else 'correction',
                 before_pair_id=str(previous.id) if previous else None,
                 before=[dict(team_id=str(r.team_id), **{k: getattr(r, k) for k in ('gross_passing_yards','original_sack_yards','net_passing_yards','rushing_yards')}) for r in sorted(before, key=lambda r: str(r.team_id))],
-                after=[dict(team_id=t['team_id'], **t['values']) for t in pair['teams']],
+                after=[dict(team_id=t['team_id'], **t['values'],
+                            **({'punt_attempts': t['punt_attempts']} if 'punt_attempts' in t else {}))
+                       for t in pair['teams']],
                 before_sha256=previous.content_sha256 if previous else None, after_sha256=pair['content_sha256']))
     for gid in sorted(set(state['selections']) - set(incoming)):
         blockers.append(dict(code='missing_accepted_game', game_id=gid))
@@ -218,6 +229,11 @@ def apply_import(session, candidate, archives, approval):
             session.add(TeamGameStatRevision(pair_id=pair.id, game_id=game.id, team_id=UUID(team['team_id']),
                 opponent_team_id=game.away_team_id if home else game.home_team_id, side='HOME' if home else 'AWAY',
                 **team['values'], source_record_sha256=team['row_sha256'], source_line=team['line'], raw_source_record=team['raw']))
+        session.flush()
+        for team in payload['teams']:
+            if team.get('punt_attempts') is not None:
+                session.add(TeamGamePuntRevision(pair_id=pair.id, team_id=UUID(team['team_id']),
+                                                 punt_attempts=team['punt_attempts']))
         session.flush()
         publish(session, game, pair, batch, previous)
     return dict(outcome='applied', batch_id=str(batch.id), plan=plan)

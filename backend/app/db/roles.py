@@ -10,12 +10,13 @@ API = 'nfl_api'
 INGEST = 'nfl_ingest'
 SCHEDULE = ('teams', 'team_aliases', 'source_artifacts', 'games')
 STATS = ('team_stats_batches', 'team_stats_pairs', 'team_game_stat_revisions', 'team_stats_accepted', 'team_stats_selection_events')
+TEAM_PUNTS = 'team_game_punt_revisions'
 PLAYER_STATS = ('players', 'player_identifiers', 'player_stats_batches',
     'player_game_stat_revisions', 'player_game_stats_accepted', 'player_game_stat_selection_events')
 PLAYER_FUNCTIONS = {'player_stats_append_only', 'player_stats_check_artifact',
     'player_stats_check_identifier', 'player_stats_context_valid', 'player_stats_check_revision',
     'player_stats_lock_selection', 'player_stats_check_selection', 'player_stats_record_selection'}
-TABLES = SCHEDULE + STATS + PLAYER_STATS + ('alembic_version',)
+TABLES = SCHEDULE + STATS + PLAYER_STATS + (TEAM_PUNTS, 'alembic_version')
 
 
 # Public projections only: never grant table-wide SELECT on these tables.
@@ -25,14 +26,20 @@ API_STATS_COLUMNS = {
     'team_game_stat_revisions': ('pair_id', 'game_id', 'team_id', 'opponent_team_id', 'side',
         'gross_passing_yards', 'original_sack_yards', 'net_passing_yards', 'rushing_yards',
         'source_record_sha256', 'source_line'),
+    TEAM_PUNTS: ('pair_id', 'team_id', 'punt_attempts'),
 }
+
+
+def installed_api_stats_columns(connection):
+    has_punts = connection.scalar(text("SELECT to_regclass('public.team_game_punt_revisions') IS NOT NULL"))
+    return {table: columns for table, columns in API_STATS_COLUMNS.items() if table != TEAM_PUNTS or has_punts}
 
 
 def grant_api_stats(connection):
     """Idempotent explicit grants; no ownership, password or ingestion ACL changes."""
     if connection.scalar(text('SELECT current_database()')) not in ('nfl_research_dev','nfl_research_test'):
         raise ValueError('database_guard')
-    for table, columns in API_STATS_COLUMNS.items():
+    for table, columns in installed_api_stats_columns(connection).items():
         connection.exec_driver_sql(f"GRANT SELECT ({', '.join(columns)}) ON public.{table} TO nfl_api")
 
 
@@ -114,6 +121,8 @@ def provision(connection, api_password, ingestion_password):
             connection.exec_driver_sql(f'GRANT SELECT, INSERT ON public.{table} TO nfl_ingest')
         connection.exec_driver_sql('GRANT UPDATE (pair_id, batch_id, generation) ON public.team_stats_accepted TO nfl_ingest')
         grant_api_stats(connection)
+    if TEAM_PUNTS in existing:
+        connection.exec_driver_sql(f'GRANT SELECT, INSERT ON public.{TEAM_PUNTS} TO nfl_ingest')
     # Owner-created future objects must not accidentally become public/executable.
     connection.exec_driver_sql('ALTER DEFAULT PRIVILEGES FOR ROLE nfl_owner IN SCHEMA public REVOKE ALL ON TABLES FROM PUBLIC')
     connection.exec_driver_sql('ALTER DEFAULT PRIVILEGES FOR ROLE nfl_owner IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC')

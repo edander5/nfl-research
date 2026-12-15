@@ -80,6 +80,20 @@ class TeamGameStatRevision(Base):
     raw_source_record: Mapped[dict] = mapped_column(JSONB)
 
 
+class TeamGamePuntRevision(Base):
+    __tablename__ = 'team_game_punt_revisions'
+    __table_args__ = (
+        ForeignKeyConstraint(['pair_id', 'team_id'],
+                             ['team_game_stat_revisions.pair_id', 'team_game_stat_revisions.team_id'],
+                             name='fk_team_game_punt_revisions_stat_revision', ondelete='RESTRICT'),
+        CheckConstraint('punt_attempts >= 0', name='nonnegative_attempts'),
+    )
+
+    pair_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    team_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    punt_attempts: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
 class TeamStatsSelectionEvent(Base):
     __tablename__ = 'team_stats_selection_events'
     __table_args__ = (

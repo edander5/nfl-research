@@ -74,6 +74,10 @@ class TeamGameStats(BaseModel):
     provenance: StatsProvenance
 
 
+class TeamGameStatsWithPunts(TeamGameStats):
+    punt_attempts: int | None
+
+
 class GameLogsMeta(StatsPolicy):
     season: int
     season_type: SeasonType
@@ -85,7 +89,7 @@ class GameLogsMeta(StatsPolicy):
 
 
 class TeamGameLogsResponse(BaseModel):
-    data: list[TeamGameStats]
+    data: list[TeamGameStatsWithPunts]
     meta: GameLogsMeta
 
 
@@ -96,7 +100,7 @@ class GameStatsMeta(StatsPolicy):
 
 
 class GameTeamStatsResponse(BaseModel):
-    data: list[TeamGameStats]
+    data: list[TeamGameStatsWithPunts]
     meta: GameStatsMeta
 
 

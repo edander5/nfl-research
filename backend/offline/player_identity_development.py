@@ -14,6 +14,8 @@ WRITER = 'nfl_identity_dev_writer'
 PROJECT = 'nfl-research-dev'
 ENVIRONMENT = 'development'
 SCHEMA = '0004_player_identity_sources'
+# Keep approval evidence pinned to the identity schema when the live revision is additive.
+COMPATIBLE_SCHEMAS = (SCHEMA, '0005_team_punts')
 COHORT_SHA256 = '0160fc7698b3036c56ccce730e6ef9496a04fa80635d23f8e817db88286e9e61'
 PROPOSAL_SHA256 = '22133d2bb368550e556fdc62d1bfc42490614f25b50266586550722f8299ce79'
 SCOPES = {
@@ -126,7 +128,7 @@ def verify_api(connection, target):
     require(connection.execute(text('SELECT current_database(), current_user, session_user')).one()
             == (DATABASE, 'nfl_api', 'nfl_api'), 'development_api_identity_mismatch')
     require(connection.execute(text('SELECT version_num FROM public.alembic_version')).scalar_one()
-            == SCHEMA, 'development_schema_mismatch')
+            in COMPATIBLE_SCHEMAS, 'development_schema_mismatch')
 
 
 def verify_window(window):

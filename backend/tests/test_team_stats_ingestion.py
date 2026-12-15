@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.models import (Game, Team, TeamAlias, SourceArtifact, TeamStatsBatch, TeamStatsPair,
                         TeamGameStatRevision, TeamStatsAccepted, TeamStatsSelectionEvent)
+from app.models.team_stats import TeamGamePuntRevision
 from ingestion.team_stats.__main__ import main as offline_audit
 from ingestion.team_stats.candidate import load_candidate, archive_candidate, StatsRejected, fingerprint
 from ingestion.team_stats.storage import (inspect, plan_import, apply_import, plan_rollback, apply_rollback)
@@ -36,7 +37,7 @@ def make_files(root, schedule_rows, identities=None, change=None):
         for g in games:
             for team,opponent in ((g['home_team'],g['away_team']),(g['away_team'],g['home_team'])):
                 records.append(dict(game_id=g['game_id'],season=g['season'],week=g['week'],season_type='REG' if g['game_type']=='REG' else 'POST',
-                    team=team,opponent_team=opponent,passing_yards='200',sack_yards_lost='-10',rushing_yards='0'))
+                    team=team,opponent_team=opponent,passing_yards='200',sack_yards_lost='-10',rushing_yards='0',pt_att='0'))
         if change: change(year,records)
         path=root/f'{year}.csv';path.write_bytes(encode(records));args+=['--file',f'{year}={path}']
         first=games[0]
@@ -198,6 +199,7 @@ def test_database_failure_rolls_back_all_pairs(db_candidate,monkeypatch):
         with s.begin_nested():apply_import(s,c,a,plan['review_token'])
     assert s.scalar(select(func.count()).select_from(TeamStatsBatch))==0
     assert s.scalar(select(func.count()).select_from(TeamGameStatRevision))==0
+    assert s.scalar(select(func.count()).select_from(TeamGamePuntRevision))==0
     assert s.scalar(select(func.count()).select_from(SourceArtifact))==1
 
 

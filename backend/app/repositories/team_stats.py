@@ -3,6 +3,7 @@ from sqlalchemy import and_, case, func, or_, select, true
 from sqlalchemy.orm import aliased
 
 from app.models import Game, SourceArtifact, Team, TeamStatsAccepted, TeamStatsPair, TeamGameStatRevision
+from app.models.team_stats import TeamGamePuntRevision
 
 METRICS = ('net_passing_yards', 'rushing_yards', 'net_passing_yards_allowed', 'rushing_yards_allowed',
            'reported_points_scored', 'reported_points_allowed', 'verified_final_points_scored', 'verified_final_points_allowed')
@@ -18,14 +19,14 @@ def metric_aggregates(rows, metrics):
     return fields
 
 
-def accepted_query():
+def accepted_query(*, include_punts=False):
     own, opponent = aliased(TeamGameStatRevision), aliased(TeamGameStatRevision)
     team, other = aliased(Team), aliased(Team)
     home = own.side == 'HOME'
     scored = case((home, Game.reported_home_score), else_=Game.reported_away_score)
     allowed = case((home, Game.reported_away_score), else_=Game.reported_home_score)
     final = and_(Game.status == 'FINAL', Game.final_evidence_url.is_not(None), Game.final_verified_at.is_not(None))
-    return select(
+    query = select(
         Game.id.label('game_id'), Game.source_game_id, Game.season, Game.season_type, Game.week,
         Game.scheduled_kickoff_utc, Game.source_gameday, Game.status,
         Game.source_artifact_id.label('schedule_source_artifact_id'),
@@ -51,6 +52,11 @@ def accepted_query():
         SourceArtifact, SourceArtifact.id == TeamStatsPair.source_artifact_id
     ).where(Game.provider == 'nflverse', SourceArtifact.provider == 'nflverse',
             TeamStatsPair.definition_version == 'net_pass_negative_sacks_v1')
+    if include_punts:
+        punts = TeamGamePuntRevision
+        count = select(punts.punt_attempts).where(punts.pair_id == own.pair_id, punts.team_id == own.team_id)
+        query = query.add_columns(count.correlate(own).scalar_subquery().label('punt_attempts'))
+    return query
 
 
 class TeamStatsRepository:
@@ -64,12 +70,12 @@ class TeamStatsRepository:
         return self.session.scalar(select(Game.id).where(Game.id == game_id, Game.provider == 'nflverse')) is not None
 
     def game(self, game_id):
-        rows = self.session.execute(accepted_query().where(Game.id == game_id)).mappings().all()
+        rows = self.session.execute(accepted_query(include_punts=True).where(Game.id == game_id)).mappings().all()
         return sorted(rows, key=lambda row: (row['side'] != 'HOME', str(row['team_id'])))
 
     @staticmethod
-    def filtered(team_id, filters):
-        query = accepted_query().subquery()
+    def filtered(team_id, filters, *, include_punts=False):
+        query = accepted_query(include_punts=include_punts).subquery()
         statement = select(query).where(query.c.team_id == team_id, query.c.season == filters.season,
                                         query.c.season_type == filters.season_type)
         if getattr(filters, 'week', None) is not None:
@@ -77,7 +83,7 @@ class TeamStatsRepository:
         return statement.cte('accepted_stats')
 
     def logs(self, team_id, filters):
-        rows = self.filtered(team_id, filters)
+        rows = self.filtered(team_id, filters, include_punts=True)
         # One statement snapshot for count and page, including offsets beyond the last row.
         total = select(func.count().label('total_count')).select_from(rows).cte('total')
         page = select(rows).order_by(rows.c.scheduled_kickoff_utc.asc().nulls_last(), rows.c.week,

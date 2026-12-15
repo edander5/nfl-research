@@ -328,13 +328,15 @@ def test_guarded_import_and_api(import_database, importer, tmp_path, monkeypatch
             authorize_plan(first, *approval_files(tmp_path, first, 'bad-baseline',
                                                   provisioning_edits={'binding': {'accepted_baseline_sha256': HASH}}))
         with pg_engine.begin() as connection:
+            schema_revision = connection.exec_driver_sql("SELECT version_num FROM public.alembic_version").scalar_one()
             connection.exec_driver_sql("UPDATE public.alembic_version SET version_num = '0003_player_stats'")
         try:
             with pytest.raises(ValueError, match='schema_revision_mismatch'):
                 execute(first, authority)
         finally:
             with pg_engine.begin() as connection:
-                connection.exec_driver_sql("UPDATE public.alembic_version SET version_num = '0004_player_identity_sources'")
+                connection.execute(text("UPDATE public.alembic_version SET version_num = :revision"),
+                                   {"revision": schema_revision})
         with pg_engine.begin() as connection:
             connection.exec_driver_sql(f'GRANT UPDATE (week) ON public.games TO {writer_role}')
         try:

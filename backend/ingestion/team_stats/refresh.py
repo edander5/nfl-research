@@ -17,7 +17,7 @@ from ingestion.team_stats import source
 from ingestion.team_stats.candidate import (StatsRejected, archive_candidate, digest, load_candidate,
                                            require, validate_receipt)
 from ingestion.team_stats.storage import inspect, plan_import
-from ingestion.team_stats.validation import audit, canonical_map, reference_list
+from ingestion.team_stats.validation import AUDIT_VERSION, audit, canonical_map, reference_list
 from ingestion.validation import ValidationFailure, validate_bytes
 
 DATASET = 'nflverse_weekly_team_stats'
@@ -63,9 +63,9 @@ def validate_inputs(inputs):
 
 
 def build_audit(context, captures):
-    """Adapt existing pure validators to the unchanged version-1 candidate admission schema."""
+    """Adapt existing pure validators to the versioned candidate admission schema."""
     schedule_bytes, identity_bytes, references_bytes, schedule, identities, references = context
-    report = dict(version=1, created_at=source.now(), mode='refresh_audit', seasons={}, errors=[],
+    report = dict(version=AUDIT_VERSION, created_at=source.now(), mode='refresh_audit', seasons={}, errors=[],
                   rankings_published=False, database_access=False, independent_origin_authenticated=False,
                   completion_eligibility='unverified', identity_scope='canonical_export_and_schedule',
                   schedule=dict(sha256=digest(schedule_bytes), selected_games=len(schedule)),

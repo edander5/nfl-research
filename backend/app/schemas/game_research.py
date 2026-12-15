@@ -11,12 +11,14 @@ from app.schemas.team_stats import SeasonFilters, StatsPolicy, TeamGameStats
 
 ResearchWindow = Literal['L3', 'L5', 'L10', 'L20', 'SEASON', 'H2H']
 TotalOutcome = Literal['OVER', 'UNDER', 'PUSH', 'UNDETERMINED']
+PuntMarket = Literal['TEAM_PUNTS', 'TOTAL_GAME_PUNTS']
+PUNT_MARKETS = ('TEAM_PUNTS', 'TOTAL_GAME_PUNTS')
 
 
 class GameResearchFilters(SeasonFilters):
     matchup_id: UUID
     window: ResearchWindow = 'L5'
-    market: Literal['GAME_TOTAL', 'TEAM_TOTAL', 'SPREAD', 'MONEYLINE'] = 'GAME_TOTAL'
+    market: Literal['GAME_TOTAL', 'TEAM_TOTAL', 'SPREAD', 'MONEYLINE'] | PuntMarket = 'GAME_TOTAL'
     period: Literal['FULL_GAME'] = 'FULL_GAME'
     line: Decimal | None = Field(default=None, ge=-1000000, le=1000000, max_digits=13,
                                  decimal_places=6, allow_inf_nan=False)
@@ -119,6 +121,28 @@ class TeamTotalResearch(GameTotalResearch):
     summary: TeamTotalSummary
 
 
+class PuntObservation(GameTotalObservation):
+    team_punt_attempts: int | None
+    opponent_punt_attempts: int | None
+    punt_count: int | None
+    outcome_unavailable_reason: Literal['punts_unavailable', 'threshold_required'] | None
+
+
+class PuntSummary(GameTotalSummary):
+    average_combined_points: None = None
+    average_punt_count: float | None
+    games_with_usable_punt_counts: int
+    games_without_usable_punt_counts: int
+    hit_rate_denominator_policy: Literal['usable_punt_counts_including_pushes'] = 'usable_punt_counts_including_pushes'
+    outcomes_unavailable_reason: Literal['threshold_required', 'no_usable_punt_counts'] | None
+
+
+class PuntResearch(GameTotalResearch):
+    market: PuntMarket
+    observations: list[PuntObservation]
+    summary: PuntSummary
+
+
 class HistoricalSpreadReference(HistoricalTotalReference):
     outcome: Literal['COVER', 'FAIL', 'PUSH', 'UNDETERMINED'] = 'UNDETERMINED'
 
@@ -181,5 +205,5 @@ class GameResearchMeta(StatsPolicy):
 
 
 class GameResearchResponse(BaseModel):
-    data: GameTotalResearch | TeamTotalResearch | SpreadResearch | MoneylineResearch = Field(discriminator='market')
+    data: GameTotalResearch | TeamTotalResearch | SpreadResearch | MoneylineResearch | PuntResearch = Field(discriminator='market')
     meta: GameResearchMeta

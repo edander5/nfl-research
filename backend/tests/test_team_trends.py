@@ -22,6 +22,7 @@ from app.core.config import Settings
 from app.db.roles import API_STATS_COLUMNS
 from app.main import create_app
 from app.models import Game, SourceArtifact, Team, TeamStatsAccepted, TeamStatsPair, TeamGameStatRevision
+from app.models.team_stats import TeamGamePuntRevision
 from app.repositories.team_stats import TeamStatsRepository, trends_query
 from app.schemas.team_stats import TrendFilters, TeamTrendsResponse
 from app.services.team_stats import TeamStatsService, InvalidTrendMatchup, TeamNotFound
@@ -42,6 +43,7 @@ def dataset():
         TeamStatsAccepted: API_STATS_COLUMNS['team_stats_accepted'],
         TeamStatsPair: API_STATS_COLUMNS['team_stats_pairs'],
         TeamGameStatRevision: API_STATS_COLUMNS['team_game_stat_revisions'],
+        TeamGamePuntRevision: API_STATS_COLUMNS['team_game_punt_revisions'],
     }
     tables = {model: Table(model.__tablename__, metadata,
         *[Column(name, JSON() if name == 'raw_source_record' else model.__table__.c[name].type,

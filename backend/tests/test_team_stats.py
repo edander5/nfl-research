@@ -29,7 +29,7 @@ def sample():
                   home_team='KC', away_team='BAL', home_score='27', away_score='20')]
     rows = [dict(season='2024', week='1', season_type='REG', team=t, opponent_team=o,
                  game_id=games[0]['game_id'], passing_yards=p, sack_yards_lost=s, rushing_yards=r,
-                 sacks_suffered=n, points_scored=pf, points_allowed=pa)
+                 sacks_suffered=n, points_scored=pf, points_allowed=pa, pt_att='0')
             for t,o,p,s,r,n,pf,pa in [('BAL','KC','300','-20','100','2','20','27'),
                                       ('KC','BAL','200','-10','80','1','27','20')]]
     refs = [dict(season=2024, game_id=games[0]['game_id'], team='BAL',
@@ -348,7 +348,7 @@ def test_cli_full_synthetic_schedule_and_all_season_rows(tmp_path,monkeypatch,ca
             for team,opponent in ((g['home_team'],g['away_team']),(g['away_team'],g['home_team'])):
                 records.append(dict(season=g['season'],week=g['week'],season_type='REG' if g['game_type']=='REG' else 'POST',
                     game_id=g['game_id'],team=team,opponent_team=opponent,passing_yards='100',
-                    sack_yards_lost='-5',rushing_yards='0'))
+                    sack_yards_lost='-5',rushing_yards='0',pt_att='0'))
         path=tmp_path/f'stats_{year}.csv'; path.write_bytes(encode(records))
         args+=['--file',f'{year}={path}']
     # A real full schedule passes existing validation. No DB/environment settings are needed.

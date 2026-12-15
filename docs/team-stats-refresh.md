@@ -10,7 +10,7 @@ Owner baseline: 705 accepted pairs / 1,410 team records, existing read-only stat
 
 - `team_stats.source.acquire`: approved HTTPS endpoints, host restrictions, bounded sizes/timeouts, no automatic retries, before/after publisher metadata checks, measured SHA-256 and declared-origin receipts.
 - `team_stats.validation.audit`, `canonical_map`, `reference_list` and schedule `validate_bytes`: existing pairing, aliases, seasons/stages, null/type/score/coverage and independent-reference admission checks.
-- `team_stats.candidate.load_candidate` and `archive_candidate`: unchanged version-1 audit admission, complete version-2 candidate fingerprint, original bytes/receipts/references binding and immutable captures. The new adapter constructs the audit envelope from these existing pure validators; it does not alter offline CLI behavior or replace validation rules.
+- `team_stats.candidate.load_candidate` and `archive_candidate`: replayable version-1 audits, version-2 audits with [punt validation](team-punts.md), complete candidate fingerprints and immutable captures bound to original bytes, receipts and references. The refresh adapter shares the offline validators.
 - `team_stats.storage.inspect` and `plan_import`: existing canonical checks, stored pair/archive/receipt verification, full baseline binding, shared advisory and row locks, missing-accepted/scored-game blockers and exact before/after review plan.
 - Existing `refresh_state.write_json` and `RefreshState.locked`: private atomic/fsynced files and exclusive nonblocking process locking. Statistics use their own namespace under the **existing snapshots volume**, not the schedule refresh checkpoint or another database table.
 

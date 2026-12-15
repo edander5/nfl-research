@@ -9,7 +9,7 @@ from ingestion.player_stats.planning import DATABASE, OPERATION, WRITES, require
 from ingestion.validation import record_hash
 from offline.player_identities import fingerprint, projected_snapshot, read_snapshot, serial
 from offline.player_identity_apply import private_json
-from offline.player_identity_development import verify_compose, verify_server
+from offline.player_identity_development import COMPATIBLE_SCHEMAS, SCHEMA, verify_compose, verify_server
 
 
 def database_guard(connection, endpoint, role, *, identity_writer=False):
@@ -17,8 +17,10 @@ def database_guard(connection, endpoint, role, *, identity_writer=False):
     require(connection.execute(text('SELECT current_database(), current_user, session_user')).one()
             == (endpoint['database'], role, role), 'disposable_database_role_required')
     verify_server(connection, endpoint)
-    require(identity_writer or connection.scalar(text('SELECT version_num FROM public.alembic_version'))
-            == endpoint['revision'], 'schema_revision_mismatch')
+    if not identity_writer:
+        revisions = COMPATIBLE_SCHEMAS if endpoint['revision'] == SCHEMA else (endpoint['revision'],)
+        require(connection.scalar(text('SELECT version_num FROM public.alembic_version'))
+                in revisions, 'schema_revision_mismatch')
     if role == endpoint['writer'] or endpoint['database'] != DATABASE:
         require(connection.scalar(text("""
             SELECT (:is_test OR rolconnlimit = 1 OR NOT :is_writer)

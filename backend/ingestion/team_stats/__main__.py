@@ -8,7 +8,7 @@ from uuid import uuid4
 from ingestion.team_stats.source import (
     AcquisitionError, SEASONS, acquire, capture, describe, now, read_input, source_url,
 )
-from ingestion.team_stats.validation import audit, canonical_map, reference_list
+from ingestion.team_stats.validation import AUDIT_VERSION, audit, canonical_map, reference_list
 from ingestion.validation import ValidationFailure, validate_bytes
 
 
@@ -22,7 +22,7 @@ def main(argv=None):
     parser.add_argument('--identity-map', type=Path, help='Optional read-only canonical UUID/alias export JSON')
     parser.add_argument('--references', type=Path, help='Optional reviewed reference-only gamebook manifest JSON')
     args = parser.parse_args(argv)
-    report = dict(version=1, created_at=now(), mode='offline_audit', seasons={}, errors=[],
+    report = dict(version=AUDIT_VERSION, created_at=now(), mode='offline_audit', seasons={}, errors=[],
                   rankings_published=False, database_access=False,
                   independent_origin_authenticated=False, completion_eligibility='unverified')
     exit_code = 0
