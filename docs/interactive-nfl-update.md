@@ -33,7 +33,26 @@ Run:
 ./scripts/update-nfl-data.sh
 ```
 
-An absolute path to this script also works from another directory. Preparation downloads the existing approved full schedule and 2024–2026 team-stat snapshots, retaining all private receipts. It uses the scheduler's fixed one-shot preparation components, not its daemon loop. Both checks run independently; unavailable or invalid data is reported as failed, never unchanged. Preparation then reuses the saved schedule candidate and runs the original statistics ingestion dry run against the archived refresh handoff.
+An absolute path to this script also works from another directory. The launcher defaults to development. For production, use the [existing laptop deployment](laptop-deployment.md) with its private `.env.production` and run:
+
+```bash
+./scripts/update-nfl-data.sh --production
+```
+
+Production uses project `nfl-research-prod` and loads `compose.yaml` followed by `compose.production.yaml`. The launcher uses the PostgreSQL settings and runtime passwords from `.env.production`, even when development values are exported in the shell. Build the scheduler for the selected project after updating the checkout. If the recurring production scheduler is running, use the same project and files to coordinate its pause:
+
+```bash
+prod=(docker compose --project-name nfl-research-prod --env-file .env.production -f compose.yaml -f compose.production.yaml)
+"${prod[@]}" --profile scheduler config --quiet
+"${prod[@]}" --profile scheduler build scheduler
+"${prod[@]}" ps db api
+# If recurrence is active and an interactive update is planned:
+"${prod[@]}" --profile scheduler stop scheduler
+```
+
+The production database retains the source database name `nfl_research_dev` required by the guarded importers. The scheduler connects as `nfl_ingest` to `db` over the internal database network and uses the default network for source access. Its snapshot and refresh-state volumes are `nfl-research-prod_schedule_snapshots` and `nfl-research-prod_schedule_refresh`. Each production updater shares those volumes with the production scheduler, including its coordination lock and status journal.
+
+Preparation downloads the existing approved full schedule and 2024–2026 team-stat snapshots, retaining all private receipts. It uses the scheduler's fixed one-shot preparation components, not its daemon loop. Both checks run independently; unavailable or invalid data is reported as failed, never unchanged. Preparation then reuses the saved schedule candidate and runs the original statistics ingestion dry run against the archived refresh handoff.
 
 The CLI shows `NFL DATA UPDATE`, checks both sources, then displays each pipeline as up to date, changes available, validation blocked or failed. Counts come from actual validated game changes; categories may overlap. New score games and betting-line reference changes are separate from new statistics games and corrections to previously accepted statistics. A concise affected-game list shows up to ten IDs per pipeline, followed by all games during review. Existing reports provide team codes in source game IDs and changed identity fields when available; no full team names are invented or new identity queries added.
 
@@ -55,6 +74,7 @@ After approval, importers revalidate candidate evidence and compare the live bas
 
 ```bash
 ./scripts/update-nfl-data.sh --status
+./scripts/update-nfl-data.sh --production --status
 ```
 
 This mode reads sanitized scheduler observations and the latest CLI journal only. It does not download, compare, mint approvals or import. It works without a terminal and while the recurring scheduler is running. The launcher still requires healthy app prerequisites. Scheduler status describes prepare-only checks; the additional CLI record describes guarded apply/verification outcomes. Exit 0 means inspection succeeded, not that every pipeline is current or successful.

@@ -309,25 +309,44 @@ def test_prior_unconfirmed_apply_blocks_repeated_execution(tmp_path, monkeypatch
     assert module.main([]) == 3
 
 
-def test_launcher_status_and_prerequisites(tmp_path):
+@pytest.mark.parametrize('production', [False, True])
+def test_launcher_status_and_prerequisites(tmp_path, production):
     docker = tmp_path/'docker'
     docker.write_text('''#!/usr/bin/env bash
 case "$*" in
-  'compose version'|'info'|*'config --quiet') exit 0 ;;
-  'compose ps -q db') printf '%s' "${FAKE_DB:-db-container}" ;;
+  'compose version'|'info') exit 0 ;;
+esac
+if [[ "$1" == compose && "$EXPECT_PRODUCTION" == yes ]]; then
+  [[ "${*:2:8}" == '--project-name nfl-research-prod --env-file .env.production -f compose.yaml -f compose.production.yaml' ]] || exit 9
+  [[ ! -v POSTGRES_DB && ! -v INGEST_DB_PASSWORD ]] || exit 9
+  shift 8
+  set -- compose "${@:2}"
+fi
+case "$*" in
+  'compose --profile scheduler config --quiet') exit 0 ;;
+  'compose ps -q db') printf '%s' db-container ;;
   'compose ps -q api') printf '%s' api-container ;;
   inspect*) printf '%s' "${FAKE_HEALTH:-healthy}" ;;
-  *'run -T --rm --no-deps scheduler python -m ingestion.update_cli --status') printf '%s' status-only ;;
+  'compose --profile scheduler ps --status running -q scheduler') printf '%s' scheduler-container ;;
+  'compose --profile scheduler run -T --rm --no-deps scheduler python -m ingestion.update_cli --status') printf '%s' status-only ;;
   *) exit 9 ;;
 esac
 ''')
     docker.chmod(0o755)
     launcher = Path(__file__).resolve().parents[2]/'scripts/update-nfl-data.sh'
-    env = {**os.environ, 'PATH': str(tmp_path)+':'+os.environ['PATH']}
-    result = subprocess.run([str(launcher), '--status'], cwd='/tmp', env=env, capture_output=True, text=True)
+    env = {**os.environ, 'PATH': str(tmp_path)+':'+os.environ['PATH'],
+           'EXPECT_PRODUCTION': 'yes' if production else 'no',
+           'POSTGRES_DB': 'exported_dev_db', 'INGEST_DB_PASSWORD': 'exported_dev_password'}
+    mode_args = ['--production'] if production else []
+    result = subprocess.run([str(launcher), '--status', *mode_args], cwd=tmp_path, env=env,
+                            capture_output=True, text=True)
     assert result.returncode == 0 and result.stdout == 'status-only'
-    result = subprocess.run([str(launcher), '--status'], env={**env, 'FAKE_HEALTH': 'unhealthy'}, capture_output=True, text=True)
+    result = subprocess.run([str(launcher), *mode_args, '--status'], env={**env, 'FAKE_HEALTH': 'unhealthy'},
+                            capture_output=True, text=True)
     assert result.returncode == 3 and 'not healthy' in result.stderr
+    result = subprocess.run([str(launcher), *mode_args], env=env, capture_output=True, text=True)
+    assert result.returncode == 3 and 'Recurring scheduler is running' in result.stderr
+    assert ('--project-name nfl-research-prod' in result.stderr) is production
 
 
 def test_preparation_preserves_failed_exit_even_with_valid_looking_report(tmp_path, monkeypatch, capsys):

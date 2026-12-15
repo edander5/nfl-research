@@ -618,3 +618,13 @@ migration roles. The release takes and verifies a logical backup before changing
 the live schema or application containers. The database move, grants and data
 applies, and live cutover retain their owner review steps.
 [Deployment and database transfer](laptop-deployment.md)
+
+## Production NFL data updater
+
+Owner approved an explicit `--production` target for the guarded schedule and
+team-statistics updater. The launcher uses the laptop deployment's Compose project,
+override and private environment file for readiness, scheduler coordination and
+one-shot execution. The production scheduler uses its existing restricted runtime
+role and project-specific state volumes. The source database name and independent
+default-no import confirmations continue to apply. Production verification is
+read-only. [Operator commands](interactive-nfl-update.md)
