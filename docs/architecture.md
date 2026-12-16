@@ -66,6 +66,7 @@ Task 020 adds an [interactive update CLI](interactive-nfl-update.md): a Bash rea
 - Tailscale access controls restrict the app to authorized private devices. No application login for personal MVP; reevaluate before public launch.
 - Caddy binds only to the intended private interface/access path. Database and scheduler have no public ports. Administrative operations require trusted local access.
 - Separate dev and production `.env` configuration; Pydantic Settings startup validation; safe `.env.example`; no secrets in repository, Docker image or logs.
+- Guided production player setup verifies two dedicated restricted writers and stores their credentials outside the checkout with the approved policy and checksum. Passwords expire with the policy. Routine updates use those writers and the independent read-only API role without the bootstrap administrator. [Operator setup](routine-player-data-ingestion.md#one-time-setup)
 - Treat API/provider data as untrusted; schema validation, timeouts, safe logging, request budget enforcement and fail-closed admin access.
 
 ## Performance targets

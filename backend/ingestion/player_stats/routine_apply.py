@@ -88,18 +88,19 @@ def writer_target(target, phase):
 
 
 @contextmanager
-def open_phase(target, phase, *, writer=True):
+def open_phase(target, phase, *, writer=True, credentials=None):
     endpoint = writer_target(target, phase)
+    credentials = os.environ if credentials is None else credentials
     production = endpoint['compose_project'] == development.PRODUCTION_PROJECT
     password_key = 'NFL_PLAYER_ROUTINE_PROD_API_PASSWORD' if production else 'NFL_PLAYER_ROUTINE_API_PASSWORD'
-    password = os.environ[password_key]
+    password = credentials[password_key]
     api_url = URL.create('postgresql+psycopg', endpoint['verifier'], password,
                          endpoint['host'], endpoint['port'], endpoint['database'])
     if writer:
         prefix = 'NFL_IDENTITY' if phase == 'identity' else 'NFL_PLAYER_STATS'
         environment = 'PROD' if production else 'DEV'
         key = f'{prefix}_{environment}_WRITER_URL'
-        url = make_url(os.environ[key])
+        url = make_url(credentials[key])
         if (url.drivername != api_url.drivername or url.query or not url.password or url.password == password
                 or (url.database, url.host, url.port, url.username)
                 != (endpoint['database'], endpoint['host'], endpoint['port'], endpoint['writer'])):

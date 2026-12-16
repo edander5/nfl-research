@@ -646,3 +646,15 @@ It resolves the player's approved policy and independent SHA-256 from private
 configuration, then reviews and replays one verified capture. Existing default-no
 approvals, restricted credentials, transaction locks, finality and recovery
 rules continue to apply. [Operator setup](routine-player-data-ingestion.md#laptop-production-updates)
+
+## Policy-bound production player credentials
+
+Owner approved keeping the two existing restricted production logins enabled
+between manual updates, with PostgreSQL password expiration at the approved
+player policy deadline. The guided setup uses the existing laptop bootstrap
+access only after separate operator confirmation. It verifies both writer
+roles and the independent API reader, then saves the approved policy, its pin
+and private credentials. Routine updates use the existing restricted grants
+and operator approvals. Setup and rotation stop while a player journal needs
+recovery. Development keeps its short-lived login procedure.
+[Laptop setup](routine-player-data-ingestion.md#one-time-setup)
