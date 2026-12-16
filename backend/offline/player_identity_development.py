@@ -18,7 +18,8 @@ PRODUCTION_WRITER = 'nfl_identity_prod_writer'
 ENVIRONMENT = 'development'
 SCHEMA = '0004_player_identity_sources'
 # Keep approval evidence pinned to the identity schema when the live revision is additive.
-COMPATIBLE_SCHEMAS = (SCHEMA, '0005_team_punts')
+ROUTINE_SCHEMA = '0006_player_routine_review'
+COMPATIBLE_SCHEMAS = (SCHEMA, '0005_team_punts', ROUTINE_SCHEMA)
 COHORT_SHA256 = '0160fc7698b3036c56ccce730e6ef9496a04fa80635d23f8e817db88286e9e61'
 PROPOSAL_SHA256 = '22133d2bb368550e556fdc62d1bfc42490614f25b50266586550722f8299ce79'
 SCOPES = {

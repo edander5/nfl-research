@@ -1,293 +1,247 @@
-# Routine player-data ingestion
+# Routine NFL player ingestion
 
-**Development backfill verified December 14, 2026.** See [completion and replay](#development-backfill-verification--2026-12-14) before using the historical rollout instructions.
+Use a terminal in the repository with the backend dependencies installed in
+`.venv`. Both commands review 2024, 2025 and 2026 by default.
 
-The manual updater defaults to the private development deployment.
-`--production` selects the private laptop deployment. Both deployments retain
-the source database name `nfl_research_dev`. Dry runs use read-only access. The apply path requires
-an explicitly configured standing policy and existing restricted credentials.
-Future writes require their own active authorization.
+```bash
+./scripts/update-nfl-player-data.sh
+./scripts/update-nfl-player-data.sh --production
+./scripts/update-nfl.sh
+./scripts/update-nfl.sh --production
+```
+
+The unified command runs the existing schedule and team workflow first, with
+its separate confirmations. A decline, failure or indeterminate commit stops
+the sequence. The player stage shows new, corrected, deferred and quarantined
+counts and gives the path to a private review. It requests one default-no
+confirmation when eligible changes remain. A review with no eligible writes
+exits successfully without a prompt. A declined write exits with code 4.
+
+## Scope and replay
+
+```bash
+./scripts/update-nfl-player-data.sh --season 2026 --dry-run
+./scripts/update-nfl-player-data.sh --production --dry-run
+./scripts/update-nfl-player-data.sh --dry-run \
+  --manifest /private/capture/manifest.json --manifest-sha256 "$manifest_sha256"
+```
+
+Include `--season` with a single-season manifest. Use the same command without
+`--dry-run` to review and confirm writes from a pinned capture. The manifest
+must include the finished-game list next to the captured schedule and weekly
+statistics. Use a new capture if an older archive lacks the list. Keep prior
+archives and verified journals in place because they document accepted data
+and provide publisher metadata for corrections.
+
+| Environment | Default private state directory | Persistent override |
+| --- | --- | --- |
+| Development | `~/.local/state/nfl-research-private/player-updater` | `NFL_PLAYER_ROUTINE_STATE_DIR` |
+| Production | `~/.local/state/nfl-research-private/player-updater-prod` | `NFL_PLAYER_ROUTINE_PROD_STATE_DIR` |
+
+Use `--state-dir` for an explicit path on a direct invocation. If the previous
+configuration used a custom directory, read its `state_dir` from the archived
+policy or prior invocation and set the matching environment variable for both
+launchers. Keep the directory private and owned by the operator. Do this before
+running the new workflow so it sees pending journals and accepted source
+history. Keep old policy files, review digests, and approvals as historical
+records.
+
+## Completion evidence and corrections
+
+The archived nflverse list uses one `game_id` per row. The workflow selects
+provider games with a FINAL status and a reported home score before releasing
+raw play-by-play and adding their IDs. The sample retrieved December 15, 2026
+contained 285 IDs each for 2024 and 2025 and 208 for 2026, without duplicates.
+Its SHA-256 was `b5fdd21eed1a43fd083399b95e8d494e6bf5afad5368b9807e54c122e40de5e0`.
+Archive the list for private research under the owner-approved scope. The
+separate schedule and player releases retain their existing source and rights
+receipts. [Published list](https://github.com/nflverse/nflverse-pbp-internal/blob/main/released_games.csv) ·
+[Publisher workflow](https://raw.githubusercontent.com/nflverse/nflverse-pbp-internal/main/auto/release_raw.R) ·
+[Weekly player release](https://github.com/nflverse/nflverse-data/releases/tag/stats_player) ·
+[Private source-use review](player-identity-admission-policy.md)
+
+A candidate must pass weekly metric validation and canonical game checks.
+Completion comes from canonical FINAL or an exact list match backed by two
+scores in the captured schedule. The schedule must agree with the canonical
+season, stage, week and home/away teams. Reviews retain the relevant list and
+schedule lines and the source digests. Missing or conflicting evidence defers
+the game. Failure to fetch, parse, or verify the list blocks the capture.
+Only validated rows for eligible games corroborate new identities. Completion
+evidence leaves canonical schedule status and chronology as recorded.
+
+Corrections require a changed weekly source with a strictly newer publisher
+timestamp and a verified receipt for the current revision. The preview
+quarantines unverified corrections. Disappearing rows preserve existing
+selections and retractions are honored. All changing transactions retain the
+original shared lock, baseline checks, audit events and post-commit checks.
+
+## Recovery
+
+Pause routine writes if a phase has a pending receipt without a verified or
+rolled-back receipt. Run recovery in the original environment and state
+directory. Use the same Compose target and the same restricted logins.
+
+```bash
+./scripts/update-nfl-player-data.sh --recover RUN_ID
+./scripts/update-nfl-player-data.sh --production --recover RUN_ID
+```
+
+Recovery compares the recorded target, pre-transaction and expected
+post-transaction snapshot digests, and statistics batch events. It marks the
+phase committed or rolled back after read-only verification. Both archived
+policy-era receipts and current receipts are supported. A mismatch or changed
+database endpoint requires manual audit before retrying. After recovery, a new
+run reviews the remaining work.
+
+## Development rollout
+
+Keep the existing private state and resolve pending journals first. After a
+verified private backup, use the development owner migration path to apply
+`0006_player_routine_review`. For missing development writers, run the
+credential-only setup on the local development checkout. It provisions missing
+restricted roles with the existing narrow grants and stores the credentials
+in a private file. The setup command prompts before using the bootstrap role. If setup is
+interrupted, inspect role presence and the private `credentials.pending.json`
+before retrying so any committed login retains its generated credential.
+
+```bash
+./scripts/update-nfl-player-data.sh --provision-dev-writers
+./scripts/update-nfl-player-data.sh --check-writers
+./scripts/update-nfl-player-data.sh --dry-run
+```
+
+For routine runs the default credentials file is
+`~/.config/nfl-research/player-update/development/credentials.json`. Production
+uses the corresponding `production/credentials.json`. Keep its existing
+contents private. The routine uses the restricted writer URLs and independent
+API reader configuration. The development environment keys are
+`NFL_IDENTITY_DEV_WRITER_URL`, `NFL_PLAYER_STATS_DEV_WRITER_URL` and
+`NFL_PLAYER_ROUTINE_API_PASSWORD`. Production uses
+`NFL_IDENTITY_PROD_WRITER_URL`, `NFL_PLAYER_STATS_PROD_WRITER_URL` and
+`NFL_PLAYER_ROUTINE_PROD_API_PASSWORD`.
 
 ## Laptop production updates
 
-From the repository root in Ubuntu WSL, run the unified updater:
+Resolve pending journals before migration. Identify the existing private state
+directory, including any custom path, and retain it and the production
+credentials file. Pause writers and use the reviewed [backed-up deployment
+procedure](laptop-deployment.md). It applies the new migration under the owner
+role. The migration preserves historical identity evidence and grants.
+
+These commands inspect the production laptop from its existing WSL checkout.
+The first prints the revision and role metadata using a read-only API
+transaction. Run it before deployment to inspect the revision and password
+deadlines, and again after deployment to confirm `0006_player_routine_review`.
 
 ```bash
-./scripts/update-nfl.sh --production
+prod=(docker compose --project-name nfl-research-prod --env-file .env.production \
+  -f compose.yaml -f compose.production.yaml)
+"${prod[@]}" exec -T api python - <<'PYCODE'
+from app.core.config import Settings
+from app.db.session import make_engine
+
+engine = make_engine(Settings())
+try:
+    with engine.begin() as connection:
+        connection.exec_driver_sql("SET TRANSACTION READ ONLY")
+        print(connection.exec_driver_sql(
+            "SELECT current_database(), current_user, version_num FROM public.alembic_version"
+        ).one())
+        print(connection.exec_driver_sql("""
+            SELECT rolname, rolcanlogin, rolvaliduntil FROM pg_catalog.pg_roles
+            WHERE rolname IN ('nfl_identity_prod_writer', 'nfl_player_stats_prod_writer')
+            ORDER BY rolname
+        """).all())
+finally:
+    engine.dispose()
+PYCODE
 ```
 
-Use `./scripts/update-nfl.sh` for development. The updater checks and reviews
-schedule and scores first, then team statistics, then player statistics. An
-unchanged stage continues automatically. Each stage with importable changes
-has a separate default-no approval. A decline, failure or interrupted
-verification stops before the next stage. Earlier verified imports remain
-accepted. Exit codes from the underlying updater are preserved, with exit 4
-for a declined import.
+### Remove a former policy deadline
 
-The player stage captures the official releases once. It prepares the review,
-displays candidate and hold counts, and reports the private review path. After
-approval it verifies the same manifest and source checksums, replays the
-review and retains the original baseline, restricted-writer and audit checks.
-The configured policy covers 2024–2026. Only its explicit historical bounds
-allow games with `UNKNOWN` finality. Other games must be canonically `FINAL`.
-
-### One-time setup
-
-From the updated production checkout on the laptop, with the existing
-`.env.production`, healthy `db` and `api`, and an already-working schedule and
-team updater, run:
+If the read-only role query identified a former policy deadline, use the same
+`prod` Compose array defined above and run this once. It selects only the two
+known production roles that have a finite deadline. It preserves passwords
+and grants. Rerun the role query to confirm the updated deadline.
 
 ```bash
-./scripts/update-nfl.sh --production --setup
+"${prod[@]}" exec -T db sh -ceu '
+  test "$POSTGRES_DB" = nfl_research_dev
+  exec psql -X -w -v ON_ERROR_STOP=1 --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+' <<'SQL'
+SELECT format('ALTER ROLE %I VALID UNTIL %L', rolname, 'infinity')
+FROM pg_catalog.pg_roles
+WHERE rolname IN ('nfl_identity_prod_writer', 'nfl_player_stats_prod_writer')
+  AND isfinite(rolvaliduntil)
+\gexec
+SQL
 ```
 
-The guided setup asks for the approval, source-use, archive and backup
-references, the approved UTC expiry, and any approved historical bounds.
-Review the displayed policy and confirm it. Leave historical bounds empty to
-require canonical `FINAL` for all observations. Confirm the separate writer
-provisioning prompt to create or rotate the two restricted production logins.
-Setup verifies both logins and the API verifier in read-only PostgreSQL
-transactions. It does not download source releases or import NFL data.
+### Deploy the reviewed release
 
-The approved policy, its SHA-256 and generated writer URLs are saved in
-owner-only files under `~/.config/nfl-research/player-update/production/`.
-Setup reuses the existing production API credential. Production writer passwords
-expire at the approved policy expiry. Routine runs use the saved credentials
-and pin, and never need the bootstrap database administrator. Repeat
-`--setup` to review a new policy and rotate passwords at expiry or after an
-endpoint change. A pending player commit blocks setup and rotation.
-
-Then run the same command for each update:
+Run from the existing clean WSL `main` checkout after the reviewed release is
+available on `origin/main`. Pause NFL writers for the entire deployment.
+If the previous policy named a custom `state_dir`, export that exact absolute
+path as `NFL_PLAYER_ROUTINE_PROD_STATE_DIR` before this block. Otherwise the block
+uses the existing default path. The guard stops before deployment if a phase
+still needs recovery.
 
 ```bash
-./scripts/update-nfl.sh --production
+(
+  set -e
+  export NFL_PLAYER_ROUTINE_PROD_STATE_DIR="${NFL_PLAYER_ROUTINE_PROD_STATE_DIR:-$HOME/.local/state/nfl-research-private/player-updater-prod}"
+  test -d "$NFL_PLAYER_ROUTINE_PROD_STATE_DIR"
+  for pending in "$NFL_PLAYER_ROUTINE_PROD_STATE_DIR"/run-*/*/pending.json; do
+    [[ -f "$pending" ]] || continue
+    phase=${pending%/*}
+    if [[ ! -f "$phase/verified.json" && ! -f "$phase/rolled-back.json" ]]; then
+      printf 'Recover this phase before deploy: %s\n' "$phase" >&2
+      exit 1
+    fi
+  done
+  ./scripts/deploy.sh
+  ./scripts/update-nfl-player-data.sh --production --check-writers
+  ./scripts/update-nfl-player-data.sh --production --dry-run
+)
 ```
 
-The checkout needs the repository `.venv` with `backend/requirements.txt` and
-the current scheduler image. Use the [scheduler build and coordination
-instructions](interactive-nfl-update.md) if that image needs rebuilding. A
-running recurring scheduler must be paused before an interactive update.
-If older setup instructions left `NFL_PLAYER_ROUTINE_PROD_POLICY` or
-`NFL_PLAYER_ROUTINE_PROD_POLICY_SHA256` exported, unset both before guided setup.
-Keep the private production state directory and its existing history together.
+After the dry-run review is approved, run `./scripts/update-nfl.sh --production`
+with the same state-directory setting. Review and confirm each stage separately.
 
-Development continues to use the parallel `development/` configuration and
-the existing short-lived credential procedure. Production setups that still use
-the legacy short-lived credential configuration can switch to the guided setup.
+## Live development rollout — 2026-12-15
 
-The stand-alone launchers remain available for troubleshooting.
-`./scripts/update-nfl-data.sh --production --status` reads schedule and team
-status. For an unresolved player commit, use the stand-alone
-`--production --recover RUN_ID` procedure with its original policy, digest and
-state directory before running setup or a unified update. If the statistics
-writer password has expired, obtain separately authorized access for the
-read-only recovery under the existing operator procedure. Recovery retains
-the original policy and journal. No retry or recovery runs automatically.
+The owner authorized backup, migration, and credential-only provisioning.
+The backup at
+`~/.local/state/nfl-research-private/backups/player-routine-rollout-20261216T005145Z-1CuXLi/database.dump`
+passed its SHA-256 and full archive-read checks. The API reports ready on
+`0006_player_routine_review`. Row counts and content fingerprints matched
+before migration and after provisioning for all 17 data tables, including 842
+games, 777 accepted team selections, 2,546 player mappings and 49,892 accepted
+player selections. Both dedicated development writers and the independent
+API reader passed the read-only writer check.
 
-## Dry-run usage
+With the former policy variables unset, dry run `run-hpv_p12k` used the existing
+private state directory. It found 945 new statistics candidates, 49,892
+unchanged selections, 215 deferred rows, and 1,772 quarantined rows. There
+were zero eligible corrections and nine identity proposals. The review
+SHA-256 is `1c8541bc46b73eca899b90526572844f8925b486d2ef2b84f34ae6b72aec634a`.
+The rollout stopped at the preview before any player import.
 
-`./scripts/update-nfl-player-data.sh --backfill --dry-run` reviews the
-2024–2026 captures together. Each of `--season 2024`, `--season 2025`
-and `--season 2026` with `--dry-run` applies the routine FINAL-only
-rule. Add the same policy configuration used for apply to preview its
-exact historical boundary.
+## Pre-rollout verification — 2026-12-15
 
-To replay a reviewed local manifest, pass `--manifest PATH` and
-`--manifest-sha256 SHA256`. Place the pinned weekly files
-(`stats_player_week_<season>.csv`) and official release `games.csv`
-beside the manifest. The command checks the exact files for the requested
-scope without downloading them. Keep the manifest and source files
-immutable. The default private report directory is
-`~/.local/state/nfl-research-private/player-updater`, which may be
-overridden with `--state-dir` pointing to a private directory.
+A read-only check of the development deployment found revision `0005_team_punts`,
+842 canonical games, 2,546 player mappings, 49,892 accepted player selections,
+and neither dedicated development writer. A three-season preview with current
+official sources and a fresh temporary state directory found 945 new rows,
+49,892 unchanged, 215 deferred and 1,772 quarantined, with nine identity
+proposals. That preview used a fresh archive, so the operator's normal
+state directory is needed to verify freshness against previous captures.
+The development database was at `0005_team_punts` during that preview. The focused suite
+passed 127 tests against disposable PostgreSQL 17, including both restricted
+role sets, upgrade with existing data, and recovery before and after commit.
+The production laptop remains pending live verification.
 
-The command reads the current v2 baseline through the existing Compose API
-service in a repeatable-read, read-only `nfl_api` transaction. It checks
-the database, revision and private endpoint, and confirms the baseline
-again before finalizing the report. Review artifacts include a private
-JSON plan, a text summary, capture metadata and a v2 export. UUID proposals
-are deterministic review identifiers. They are never persisted as canonical
-player IDs by Phase 1. Captures with a conflicting or older publisher
-revision are reported as blocked. Source-file pins are printed for each
-run, and per-row provenance and every quarantine reason are retained.
-
-## Apply configuration
-
-Set `NFL_PLAYER_ROUTINE_POLICY` and `NFL_PLAYER_ROUTINE_POLICY_SHA256`, or
-supply `--policy` and `--policy-sha256`. Save the owner-approved JSON in a
-private operator-owned file. Use the same private `--state-dir` for every
-apply and recovery. The policy includes:
-
-- `version: 1`, `approved: true`, `scope: "routine_private_player_ingestion"`,
-  `approver`, `reference`, and UTC `valid_from` and `expires_at` in
-  `YYYY-MM-DDTHH:MM:SSZ`.
-- `target` containing `compose_project: "nfl-research-dev"`,
-  `database: "nfl_research_dev"`, the exact private `host`, numeric
-  `port: 5432`, `revision: "0004_player_identity_sources"`, and
-  `reader: "nfl_api"`. Supply the absolute canonical `state_dir`.
-- `seasons: [2024, 2025, 2026]` and `source_urls` mapping
-  `games.csv` to the official schedules release and
-  `stats_player_week_<season>.csv` to the exact official weekly release
-  URL for each season. Record `rights_basis`, `archive_scope` and
-  `backup_reference` to the verified restore rehearsal. Set
-  `retain_full_weekly_rows`, `accepts_weekly_only_identity_risk` and
-  `accepts_restricted_writer_boundary` only from the corresponding decisions.
-- `historical_weeks` mapping keys such as `"2024/REG"` to the last
-  approved historical week in that stage. Backfill may accept `UNKNOWN`
-  in those explicit bounds. Other observations require `FINAL`.
-
-Use `NFL_IDENTITY_DEV_WRITER_URL`, `NFL_PLAYER_STATS_DEV_WRITER_URL` and
-`NFL_PLAYER_ROUTINE_API_PASSWORD` from the private credential mechanism.
-The updater opens only the needed phase's restricted writer and closes
-its connections when the phase completes. Provision, enable and tear
-down temporary credentials under the existing operator procedure. This
-command neither issues credentials nor alters grants.
-
-If an identity commit was verified and statistics never started, rerun
-apply against the original pinned capture to reuse the admitted UUIDs.
-If a phase has a pending journal without a verification receipt, all apply
-runs stop. `--recover RUN_ID` compares the exact baseline and intended
-result under the shared lock through the independent API reader. Statistics
-recovery also reads batch and audit evidence using its restricted writer in
-a read-only transaction. Recovery only writes a local verification or
-rollback receipt. A mismatch requires a manual audit. After reconciliation,
-start a new apply. A correction without a verified predecessor capture
-and newer publisher evidence stays in quarantine. This includes legacy
-selections whose source chronology is unavailable.
-
-## Reuse the existing pipeline
-
-| Component | Reuse |
-| --- | --- |
-| Weekly validator and player candidate matcher | Validate full captures and all twelve metrics. Resolve exact GSIS, canonical game, stage, week and historical team. Retain original row locators and hashes. |
-| Weekly-only identity planner and writer | Reuse exact key, collision and corroboration checks and UUID-only inserts. Keep names and positions as private review evidence. Leave display names NULL and use the existing GSIS search. |
-| Player-statistics importer | Reuse baseline comparison, batch and revision writes, generation-checked selection function, append-only triggers, and independent read-only post-commit verification. |
-| Team-statistics updater | Reuse the official release acquisition pattern, bounded downloads, immutable capture, run state, locking and stale/superseded asset checks. Keep schedule and team-statistics writes outside the player command. |
-| Player schema and clients | Keep the six tables, current projections, FastAPI search and game-log endpoints, and Player Research UI. Verify existing views and permissions during rollout. |
-
-## Standing authority
-
-Approve one versioned policy for the official nflverse weekly player release
-assets for 2024–2026 and the official schedule-release route. Record exact
-allowed routes, private uses, full-row and file retention, attribution,
-residual upstream uncertainties, finality rules, review and expiry date,
-and the operator and target. The current private-use decision covers the
-first 2024 cohort. The expanded seasons and scope need an explicit source
-decision before the first routine write. Preserve source receipts and the
-weekly release's research provenance.
-
-Use the policy in a distinct routine path. Record its digest, current
-source, manifest, selected-set, plan and baseline digests and target in
-each private receipt. For weekly identity provenance, bind the existing
-approval digest field to the per-run authorization receipt derived from
-the policy. Keep the guarded one-time path and exact 12-player pins.
-The routine path replaces the per-run source, identity and statistics
-approval forms and operator token entry with a policy check. Retain dry-run
-and explicit operator write invocation. Scope changes, public distribution,
-monetization, destructive migrations, ambiguous identity corrections,
-retractions and restores of retracted records remain separately authorized.
-
-Verify the exact healthy private Compose target, database, endpoint,
-division of roles, and schema revision for every write. Use the existing
-private transport and distinct restricted identity and statistics writers.
-Keep credentials out of arguments and archives. Approve provisioning and
-teardown once as part of rollout. Use scoped short-lived login access
-through the local operator procedure and verify effective grants before
-activation. The updater receives only the phase credential. It runs with
-neither owner credentials nor a combined writer. Keep API access read-only
-and no published database port.
-
-## One command and two transactions
-
-Run from the repository root.
-
-```bash
-./scripts/update-nfl-player-data.sh --backfill --dry-run
-./scripts/update-nfl-player-data.sh --backfill --apply
-./scripts/update-nfl-player-data.sh --season 2026 --apply
-./scripts/update-nfl-player-data.sh --season 2026 --manifest /private/capture/manifest.json --manifest-sha256 "$MANIFEST_SHA256" --dry-run
-./scripts/update-nfl-player-data.sh --recover RUN_ID
-```
-
-Backfill is fixed to 2024–2026 under this policy. Ordinary runs require an
-explicit season, and writes require `--apply`. With no local manifest,
-fetch the official weekly season file. With a manifest, read its exact pinned
-local artifacts and evidence. Record acquisition time, exact bytes, hashes,
-license and attribution, along with publisher asset metadata where available.
-A local capture's hash alone cannot establish official origin or freshness.
-
-1. Capture and validate the full source. Stop on untrusted or mismatched
-   receipts, malformed file structure, conflicting schedule evidence, or
-   unresolved commit state. Report row-level skips and quarantine with full
-   private provenance. A row-specific problem can exclude a key or observation
-   without preventing eligible observations in the same capture from applying.
-   Never omit a finding or fail open on a source-wide error.
-2. Export the restricted v2 baseline. For an exact GSIS key with one
-   unambiguous mapping, reuse its UUID. For a new key, require the existing
-   weekly-only corroboration rule, including at least two distinct complete
-   canonical games, consistent required identity evidence, and no conflicting
-   mappings. Check the existing mapping and its reverse under shared advisory
-   lock `(202426, 1)` before assigning a UUID. A first-game rookie without
-   enough evidence waits. Never use names to join or to resolve ambiguity.
-   The schema permits an external key across different UUIDs for representing
-   conflicts, so the cooperating writers must enforce these checks.
-3. Commit the identity phase atomically, close its writer session, and verify
-   independently as `nfl_api`. Then export again, prepare the statistics
-   plan, and publish it atomically through the existing statistics writer.
-   Recheck exact inputs, policy and both live baselines under the shared
-   lock before writing. On stale baseline, stop the write and rebuild from
-   the same pinned source after a fresh export. A confirmed identity commit
-   remains useful if statistics later stop. The next run reuses those UUIDs.
-4. Store a durable pending receipt before each commit attempt. An uncertain
-   commit stops automatic retry until recovery reconciles the database and
-   receipts. Verify statistics through the separate read-only API snapshot
-   and selection audit checks, close writer access, and report new, corrected,
-   unchanged, deferred and quarantined counts. Keep a verified database and
-   private archive checkpoint before the first write. Coordinate a stable
-   backup window for rollout and keep subsequent backups and restore rehearsals
-   under the existing recovery procedure.
-
-## Corrections and finality
-
-A new, complete player-game observation uses the canonical game and game-side
-team. A game for the same player before a trade can keep its original team.
-A changed numerical record with reliable newer publisher evidence appends a
-revision linked to its predecessor and advances the accepted pointer with a
-`REPLACE` event. A changed historical team for the *same* game is a conflict
-for review. A missing prior row leaves the accepted revision in place.
-Equal metrics and team create no revision or pointer change, even when a
-file or row hash has changed. Detect superseded captures and hold changed
-rows without reliable freshness evidence. An explicit zero is a statistic.
-A missing metric, row or identity does not establish DNP or a zero game.
-
-For backfill, the standing policy can permit complete historical recorded
-observations in a fixed, explicitly approved 2024–2026 historical scope whose
-schedule finality is `UNKNOWN`. Preserve and show that status and keep
-regular season and postseason separate. For ongoing updates and the live
-edge of 2026, validate and archive captures as they arrive, but defer
-publication of a game until the existing schedule evidence marks it
-`FINAL`. Scores, kickoff, file arrival and weekly records supply no
-independent finality. Corrections do not promote a game's status.
-nflverse documents nightly stats updates after game days and recommends a
-midweek recheck for corrections. Use that as a polling cue, not a guarantee.
-[Publisher update schedule](https://nflreadr.nflverse.com/articles/nflverse_data_schedule.html).
-
-## First live rollout (historical procedure)
-
-1. Confirm the final owner policy, approved historical week boundaries,
-   exact source and archive scope, and a stable backup and restore window.
-   Inventory canonical games, independently verified finality, and source
-   and archive retention evidence for the full 2024–2026 scope.
-2. Verify the live projections, publication function and restricted writer
-   grants. Stage the policy and credentials privately. Run a read-only
-   policy-scoped preview and confirm the intended coverage and dispositions.
-3. Use the existing scoped one-time workflow for the reviewed 12-player
-   pilot if limiting the first write to that allowlist. Verify Player
-   Research search and game logs before enabling broader routine apply.
-   Backfill in a controlled window and use manual incremental updates and
-   correction rechecks before scheduling.
-
-## Development readiness review — 2026-12-12
+## Historical development readiness review — 2026-12-12
 
 **Preflight decision at the time — hold live apply.** The read-only backfill preview against development
 revision 0004 used a fresh private state directory without a policy or prior

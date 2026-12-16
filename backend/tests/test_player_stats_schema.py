@@ -243,7 +243,7 @@ def test_additive_upgrade_catalog(pg_engine):
     with pg_engine.connect() as connection:
         catalog = inspect(connection)
         assert set(PLAYER_STATS) <= set(catalog.get_table_names())
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0005_team_punts"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) in ("0005_team_punts", "0006_player_routine_review")
         assert catalog.get_pk_constraint("player_game_stats_accepted")["constrained_columns"] == ["player_id", "game_id"]
         assert any(index["column_names"] == ["game_id", "player_id"] for index in
                    catalog.get_indexes("player_game_stats_accepted"))
@@ -365,14 +365,35 @@ def test_upgrade_preserves_existing_schedule_and_accepted_team_stats(pg_engine):
                 assert after_identity == before_identity
                 for table in preserved:
                     assert connection.execute(text(f"SELECT to_jsonb(t) FROM {table} t ORDER BY to_jsonb(t)::text")).all() == before[table]
+                command.upgrade(config, "0005_team_punts")
+                historical_player = uuid4()
+                insert(connection, Player, id=historical_player)
+                insert(connection, PlayerIdentifier, namespace="gsis", external_id="00-0000003",
+                       player_id=historical_player, source_artifact_id=weekly, source_line=2,
+                       source_record_sha256=HASH, source_type="weekly", review_sha256=HASH,
+                       manifest_sha256=HASH, approval_sha256="b" * 64)
+                before_upgrade = connection.execute(text(
+                    "SELECT * FROM player_identifiers ORDER BY external_id"
+                )).all()
+                command.upgrade(config, "0006_player_routine_review")
+                assert connection.execute(text(
+                    "SELECT * FROM player_identifiers ORDER BY external_id"
+                )).all() == before_upgrade
+                for table in preserved:
+                    if table == "players":
+                        continue
+                    assert connection.execute(text(
+                        f"SELECT to_jsonb(t) FROM {table} t ORDER BY to_jsonb(t)::text"
+                    )).all() == before[table]
             settings = Settings().model_copy(update={
                 "db_name": database, "db_user": "nfl_api", "db_purpose": "runtime",
                 "db_password": SecretStr("SYNTHETIC_API_PASSWORD_123456789"),
             })
             snapshot = export(settings, [2024])
             assert snapshot["version"] == 2 and snapshot["games"][0]["id"] == str(game)
-            assert snapshot["player_mappings"] == [
-                {"namespace": "gsis", "external_id": PLAYER_ID, "player_id": str(legacy_id)}]
+            assert {row["external_id"]: row["player_id"] for row in snapshot["player_mappings"]} == {
+                PLAYER_ID: str(legacy_id), "00-0000003": str(historical_player),
+            }
             assert snapshot["accepted_player_baseline"][0]["revision_id"] == str(legacy_revision)
         finally:
             scratch.dispose()

@@ -1,7 +1,10 @@
 """Prepare a private player-data review from captured releases and the read-only baseline."""
 import argparse
+import csv
+import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -14,9 +17,8 @@ from uuid import NAMESPACE_URL, uuid5
 from sqlalchemy.exc import SQLAlchemyError
 
 from ingestion.team_stats.source import (
-    MAX_BYTES, AcquisitionError, capture, fetch, read_input, release_metadata,
+    MAX_BYTES, AcquisitionError, capture, fetch as fetch_https, read_input, release_metadata,
 )
-from ingestion.validation import record_hash
 from offline import player_identity_development as development
 from offline.player_admission import locator, pinned_json, plan as admission_plan
 from offline.player_candidates import (
@@ -31,6 +33,10 @@ SEASONS = (2024, 2025, 2026)
 REPO = 'https://github.com/nflverse/nflverse-data'
 METADATA = 'https://api.github.com/repos/nflverse/nflverse-data/releases/tags'
 SCHEDULE_URL = f'{REPO}/releases/download/schedules/games.csv'
+FINISHED = 'released_games.csv'
+FINISHED_REPO = 'https://raw.githubusercontent.com/nflverse/nflverse-pbp-internal/main'
+FINISHED_URL = f'{FINISHED_REPO}/{FINISHED}'
+FINISHED_WORKFLOW = f'{FINISHED_REPO}/auto/release_raw.R'
 LICENSE = 'https://creativecommons.org/licenses/by/4.0/'
 
 # Run in the existing private API service using its restricted configuration.
@@ -50,7 +56,8 @@ try:
             connection.exec_driver_sql('SET TRANSACTION READ ONLY')
             connection.exec_driver_sql("SET LOCAL statement_timeout = '15s'")
             verify_api(connection, {'host': host, 'port': 5432})
-            print(json.dumps(read_snapshot(connection, list(map(int, seasons))), sort_keys=True))
+            revision = connection.exec_driver_sql('SELECT version_num FROM public.alembic_version').scalar_one()
+            print(json.dumps([read_snapshot(connection, list(map(int, seasons))), revision], sort_keys=True))
 finally:
     engine.dispose()
 """
@@ -66,9 +73,10 @@ def live_snapshot(seasons, *, project=development.PROJECT):
         ['docker', 'exec', api['Id'], 'python', '-c', BASELINE_RUNNER, host, *map(str, seasons)],
         check=True, capture_output=True, text=True, timeout=30,
     )
-    return json.loads(result.stdout), {
+    snapshot, revision = json.loads(result.stdout)
+    return snapshot, {
         'compose_project': project, 'database': development.DATABASE, 'host': host,
-        'port': 5432, 'revision': development.SCHEMA, 'reader': 'nfl_api',
+        'port': 5432, 'revision': revision, 'reader': 'nfl_api',
     }
 
 
@@ -84,12 +92,26 @@ def sources_for(seasons):
         name = f'stats_player_week_{year}.csv'
         sources[name] = ('stats_player', f'{REPO}/releases/download/stats_player/{name}',
                          'stats_player', 'nflverse / nflfastR; NFL play-by-play via nflverse')
+    sources[FINISHED] = (None, FINISHED_URL, 'completion_evidence', 'nflverse')
     return sources
+
+
+def fetch(url, *, limit=MAX_BYTES):
+    if url == FINISHED_URL:
+        return fetch_https(url, limit=limit, hosts={'raw.githubusercontent.com'})
+    return fetch_https(url, limit=limit)
 
 
 def acquire_sources(seasons, get):
     files, payloads = {}, {}
     for name, (tag, url, kind, attribution) in sources_for(seasons).items():
+        if name == FINISHED:
+            data = get(url, limit=1024 * 1024)
+            finished_games(data)
+            files[name] = {'kind': kind, 'url': url, 'sha256': digest(data), 'bytes': len(data),
+                           'attribution': attribution, 'workflow_url': FINISHED_WORKFLOW}
+            payloads[name] = data
+            continue
         before, error = release_metadata(f'{METADATA}/{tag}', url, get)
         if not before:
             raise AcquisitionError(error or 'publisher_metadata_required')
@@ -119,8 +141,15 @@ def replay_sources(seasons, path, pin):
         receipt = manifest['files'][name]
         payload = read_input(path.parent / name)
         if (receipt['url'] != url or receipt['kind'] != kind or receipt['sha256'] != digest(payload)
-                or receipt['bytes'] != len(payload) or receipt['license_url'] != LICENSE
-                or receipt['license_status'] != 'documented'):
+                or receipt['bytes'] != len(payload)):
+            raise ValueError('source_receipt_mismatch')
+        if name == FINISHED:
+            if receipt.get('workflow_url') != FINISHED_WORKFLOW:
+                raise ValueError('source_receipt_mismatch')
+            finished_games(payload)
+            files[name], payloads[name] = receipt, payload
+            continue
+        if receipt['license_url'] != LICENSE or receipt['license_status'] != 'documented':
             raise ValueError('source_receipt_mismatch')
         metadata = receipt.get('publisher_metadata')
         if metadata and (metadata['browser_download_url'] != url or metadata['size'] != len(payload)
@@ -129,6 +158,51 @@ def replay_sources(seasons, path, pin):
         publisher_time(receipt)
         files[name], payloads[name] = receipt, payload
     return files, payloads, data
+
+
+def finished_games(data):
+    try:
+        rows = csv.reader(io.StringIO(data.decode('utf-8'), newline=''), strict=True)
+        if next(rows, None) != ['game_id']:
+            raise ValueError
+        games = {}
+        for line, row in enumerate(rows, 2):
+            if (len(row) != 1 or not re.fullmatch(r'[0-9]{4}_[0-9]{2}_[A-Z]+_[A-Z]+', row[0])
+                    or row[0] in games or rows.line_num != line):
+                raise ValueError
+            games[row[0]] = line
+        if not games:
+            raise ValueError
+        return games
+    except (ValueError, csv.Error):
+        raise ValueError('malformed_finished_game_list') from None
+
+
+def completion_review(games, schedule, teams, released):
+    evidence = {}
+    for (provider, source_id), matches in games.items():
+        if provider != 'nflverse' or len(matches) != 1 or matches[0]['collision']:
+            continue
+        game = matches[0]
+        captured = schedule.get(source_id)
+        if (captured is None
+                or captured['context'] != (game['season'], game['season_type'], game['week'])
+                or captured['home'] != teams[game['home_team_id']]
+                or captured['away'] != teams[game['away_team_id']]):
+            reason = 'completion_schedule_mismatch'
+        elif game['status'] == 'FINAL':
+            reason = None
+        elif source_id not in released:
+            reason = 'completion_evidence_missing'
+        elif None in captured['scores']:
+            reason = 'completion_schedule_scores_missing'
+        else:
+            reason = None
+        evidence[source_id] = {
+            'game_status': game['status'], 'schedule_record': captured,
+            'finished_list_line': released.get(source_id), 'deferred_reason': reason,
+        }
+    return evidence
 
 
 def stage_capture(run, archive, files, payloads, manifest_bytes):
@@ -173,8 +247,8 @@ def freshness_blockers(files, previous):
     return sorted(blockers)
 
 
-def build_review(run, snapshot, target, seasons, backfill, files, prior_captures, *,
-                 baseline_path=None, historical_weeks=None, raw_statistics=None):
+def build_review(run, snapshot, target, seasons, files, prior_captures, *,
+                 revisions, baseline_path=None, raw_statistics=None):
     if snapshot['version'] != 2 or snapshot['seasons'] != list(seasons):
         raise ValueError('exact_v2_baseline_required')
     teams, aliases, games = load_identities(snapshot)
@@ -189,6 +263,11 @@ def build_review(run, snapshot, target, seasons, backfill, files, prior_captures
     hashes = {name: receipt['sha256'] for name, receipt in files.items()}
     if any(hashes.get(row['file']) != row['sha256'] for row in validation['sources']):
         raise ValueError('validator_source_mismatch')
+    finished_bytes = read_input(run / FINISHED)
+    if digest(finished_bytes) != hashes[FINISHED]:
+        raise ValueError('finished_game_list_changed')
+    completion = completion_review(games, details['schedule_evidence'], teams, finished_games(finished_bytes))
+    eligible_games = {key for key, entry in completion.items() if entry['deferred_reason'] is None}
     events = defaultdict(set)
     blockers = set(freshness_blockers(files, prior_captures))
     stat_names = {file.name for file in stats}
@@ -218,7 +297,8 @@ def build_review(run, snapshot, target, seasons, backfill, files, prior_captures
         # Use the existing weekly-only rules and immutable evidence replay.
         admitted = admission_plan(stats, schedule, None, manifest, digest(manifest_bytes),
                                   baseline_path, digest(baseline_path.read_bytes()),
-                                  allowlist, seasons=seasons, weekly_only=True)
+                                  allowlist, seasons=seasons, weekly_only=True,
+                                  eligible_games=eligible_games)
         if admitted['status'] == 'blocked':
             blockers.add('identity_plan_integrity_blocked')
         for row in admitted['cohort']:
@@ -251,10 +331,18 @@ def build_review(run, snapshot, target, seasons, backfill, files, prior_captures
             reasons.add(problem)
         if record is None or record['invalid'] or None in record['values'].values():
             reasons.add('incomplete_record')
+        completion_reason = completion.get(row['game_id'], {}).get('deferred_reason')
+        if (completion_reason == 'completion_schedule_mismatch'
+                and reasons <= {'unmatched_schedule_record', 'game_context_mismatch', 'incomplete_record'}):
+            results['deferred'].append({**reference, 'reasons': [completion_reason]})
+            continue
         identity_problem = findings.get(key)
         waiting = set(identity_holds.get(key, []))
         if identity_problem and identity_problem != 'missing_canonical_player':
             reasons.add(identity_problem)
+        if completion_reason and not reasons:
+            results['deferred'].append({**reference, **context, 'reasons': [completion_reason]})
+            continue
         if identity_problem == 'missing_canonical_player' and key not in proposals:
             if waiting != {'insufficient_distinct_canonical_games'}:
                 reasons.update(waiting or {'missing_canonical_player'})
@@ -265,11 +353,6 @@ def build_review(run, snapshot, target, seasons, backfill, files, prior_captures
         reasons = []
         if identity_problem and key not in proposals:
             reasons.append('insufficient_distinct_canonical_games')
-        week_key = f"{context['season']}/{context['season_type']}"
-        historical = backfill and (historical_weeks is None
-                                   or context['week'] <= historical_weeks.get(week_key, 0))
-        if not historical and game['status'] != 'FINAL':
-            reasons.append('finality_unverified')
         if blockers:
             reasons.append('capture_blocked')
         if reasons:
@@ -296,12 +379,16 @@ def build_review(run, snapshot, target, seasons, backfill, files, prior_captures
         if raw_statistics is not None:
             raw_statistics[name, line] = row
         comparison = compare_accepted(candidate, pointer)
+        if comparison['action'] == 'correction_candidate' and not correction_is_fresh(
+                pointer, files[name], revisions):
+            results['quarantined'].append({**reference, 'reasons': ['correction_freshness_unverified']})
+            continue
         results[comparison['action']].append({'candidate': candidate, 'comparison': comparison})
     categories = {key: results[key] for key in (
         'new_candidate', 'correction_candidate', 'unchanged_accepted_record', 'deferred', 'quarantined',
     )}
     payload = {
-        'mode': 'historical_backfill' if backfill else 'routine', 'prepare_only': True, 'target': target,
+        'mode': 'routine', 'prepare_only': True, 'target': target, 'completion_evidence': completion,
         'seasons': list(seasons), 'status': 'blocked' if blockers else 'prepared',
         'blockers': sorted(blockers), 'sources': files,
         'manifest_sha256': digest(manifest_bytes), 'canonical_snapshot_sha256': snapshot['snapshot_sha256'],
@@ -318,6 +405,22 @@ def build_review(run, snapshot, target, seasons, backfill, files, prior_captures
     return {**payload, 'review_sha256': fingerprint(payload)}
 
 
+def correction_is_fresh(pointer, current, revisions):
+    previous = revisions.get(pointer['revision_id'])
+    old_time = publisher_time(previous) if previous else None
+    new_time = publisher_time(current)
+    return (old_time and new_time and new_time > old_time and previous['sha256'] == pointer['source_sha256']
+            and current['sha256'] != previous['sha256'] and current['url'] == previous['url'])
+
+
+def state_directory(production):
+    variable = 'NFL_PLAYER_ROUTINE_PROD_STATE_DIR' if production else 'NFL_PLAYER_ROUTINE_STATE_DIR'
+    if path := os.environ.get(variable):
+        return Path(path).expanduser()
+    name = 'player-updater-prod' if production else 'player-updater'
+    return Path.home() / '.local/state/nfl-research-private' / name
+
+
 def summary(review):
     counts = review['counts']
     lines = [
@@ -327,7 +430,7 @@ def summary(review):
         f"Statistics: {counts['new_candidate']} new, {counts['correction_candidate']} corrected, "
         f"{counts['unchanged_accepted_record']} unchanged",
         f"Deferred rows: {counts['deferred']}, unique games: "
-        f"{len({row['game_id'] for row in review['records']['deferred']})}",
+        f"{len({row['source_game_id'] for row in review['records']['deferred']})}",
         f"Quarantined rows: {counts['quarantined']}",
         f"Prior selections without eligible observations: {len(review['missing_prior_records'])}",
         f"Review SHA-256: {review['review_sha256']}",
@@ -343,59 +446,48 @@ def summary(review):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--production', action='store_true', help='Use the private nfl-research-prod deployment')
-    scope = parser.add_mutually_exclusive_group()
-    scope.add_argument('--backfill', action='store_true')
-    scope.add_argument('--season', type=int, choices=SEASONS)
-    mode = parser.add_mutually_exclusive_group(required=True)
+    parser.add_argument('--season', type=int, choices=SEASONS)
+    mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--dry-run', action='store_true')
-    mode.add_argument('--apply', action='store_true')
-    mode.add_argument('--review-and-apply', action='store_true', help='Review a capture and prompt before applying it')
     mode.add_argument('--recover', metavar='RUN_ID')
-    parser.add_argument('--policy', type=Path)
-    parser.add_argument('--policy-sha256')
+    mode.add_argument('--check-writers', action='store_true', help='Check the restricted logins in read-only transactions')
+    mode.add_argument('--provision-dev-writers', action='store_true', help='Provision missing development writer logins')
     parser.add_argument('--manifest', type=Path)
     parser.add_argument('--manifest-sha256')
     parser.add_argument('--state-dir', type=Path)
     args = parser.parse_args(argv)
-    policy_prefix = 'NFL_PLAYER_ROUTINE_PROD_POLICY' if args.production else 'NFL_PLAYER_ROUTINE_POLICY'
-    if args.policy is None and (policy_path := os.environ.get(policy_prefix)) is not None:
-        args.policy = Path(policy_path)
-    if args.policy_sha256 is None:
-        args.policy_sha256 = os.environ.get(policy_prefix + '_SHA256')
-    if args.state_dir is None:
-        name = 'player-updater-prod' if args.production else 'player-updater'
-        args.state_dir = Path.home() / '.local/state/nfl-research-private' / name
     project = development.PRODUCTION_PROJECT if args.production else development.PROJECT
     if (args.manifest is None) != (args.manifest_sha256 is None):
         parser.error('--manifest and --manifest-sha256 must be supplied together')
-    if not args.recover and not (args.backfill or args.season):
-        parser.error('--backfill or --season is required')
-    if args.recover and (args.backfill or args.season or args.manifest):
-        parser.error('--recover reads the original run scope and capture')
-    if args.review_and_apply and not (sys.stdin.isatty() and sys.stdout.isatty()):
-        parser.error('--review-and-apply requires an interactive terminal')
-    args.apply = args.apply or args.review_and_apply
-    seasons = SEASONS if args.backfill else (args.season,)
+    if (args.recover or args.check_writers or args.provision_dev_writers) and (args.season or args.manifest):
+        parser.error('This operation does not accept --season or --manifest.')
+    if args.production and args.provision_dev_writers:
+        parser.error('--provision-dev-writers is development only')
+    seasons = (args.season,) if args.season else SEASONS
     original_umask = os.umask(0o077)
     try:
-        root = args.state_dir
+        from ingestion.player_stats.routine_apply import routine_lock, recover_run
+        if args.check_writers:
+            from ingestion.player_stats.production_setup import check_writers
+            check_writers(project)
+            return 0
+        root = args.state_dir or state_directory(args.production)
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
         info = root.stat()
         if root.is_symlink() or info.st_uid != os.geteuid() or info.st_mode & 0o077:
             raise ValueError('private_state_directory_required')
-        if args.apply or args.recover or args.policy or args.policy_sha256:
-            from ingestion.player_stats.routine_apply import Policy, routine_lock, recover_run
-            policy = Policy(args.policy, args.policy_sha256, root, project=project)
-            if not args.recover:
-                policy.check()
-            lock = routine_lock(root) if args.apply or args.recover else nullcontext()
-        else:
-            policy, lock = None, nullcontext()
-        with lock:
+        with nullcontext() if args.dry_run else routine_lock(root):
             if args.recover:
-                print(recover_run(root, args.recover, policy))
+                print(recover_run(root, args.recover, project))
                 return 0
-            return run_update(args, seasons, root, policy, project)
+            if args.provision_dev_writers:
+                from ingestion.player_stats.production_setup import provision_development
+                provision_development(root)
+                return 0
+            return run_update(args, seasons, root, project)
+    except (EOFError, KeyboardInterrupt):
+        print('Player update interrupted. Review any pending journal before retrying.', file=sys.stderr)
+        return 130
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError, SQLAlchemyError) as error:
         reason = str(error) if isinstance(error, (ValueError, AcquisitionError)) and re_safe_reason(str(error)) else type(error).__name__
         print(f'Player update stopped ({reason}). Inspect the private capture and phase journals.', file=sys.stderr)
@@ -404,11 +496,10 @@ def main(argv=None):
         os.umask(original_umask)
 
 
-def run_update(args, seasons, root, policy, project):
-    if args.apply:
-        from ingestion.player_stats.routine_apply import apply_run, outstanding_journals
-        if outstanding_journals(root):
-            raise ValueError('indeterminate_run_requires_recovery')
+def run_update(args, seasons, root, project):
+    from ingestion.player_stats.routine_apply import apply_run, outstanding_journals, source_revisions
+    if not args.dry_run and outstanding_journals(root):
+        raise ValueError('indeterminate_run_requires_recovery')
     run = Path(tempfile.mkdtemp(prefix='run-', dir=root))
     if args.manifest:
         files, payloads, manifest = replay_sources(seasons, args.manifest, args.manifest_sha256)
@@ -424,8 +515,9 @@ def run_update(args, seasons, root, policy, project):
             old = json.loads(path.read_bytes())
             if old['status'] == 'prepared' and old['target'].get('compose_project', development.PROJECT) == project:
                 previous.append(old['sources'])
-    review = build_review(run, snapshot, target, seasons, args.backfill, files, previous,
-                          historical_weeks=policy.check(target)['historical_weeks'] if policy else None)
+    revisions, history = source_revisions(root, project)
+    previous.extend(history)
+    review = build_review(run, snapshot, target, seasons, files, previous, revisions=revisions)
     if any(digest(read_input(run / name)) != receipt['sha256'] for name, receipt in files.items()):
         raise ValueError('capture_changed_during_review')
     if (run / 'manifest.json').read_bytes() != manifest:
@@ -435,31 +527,30 @@ def run_update(args, seasons, root, policy, project):
         raise ValueError('baseline_or_target_changed_during_review')
     private_json(run / 'review.json', review)
     output = summary(review)
-    if args.backfill and policy is None:
-        output += ('Unbounded preview only. All weeks including UNKNOWN games were treated as historical. '
-                   'Recheck with a pinned policy before applying.\n')
     (run / 'review.txt').write_text(output)
-    if args.review_and_apply:
+    if args.dry_run:
+        print(output, end='')
+    else:
         counts = review['counts']
         print(f"Player statistics review {review['status']}. {counts['new_candidate']} new candidates, "
               f"{counts['correction_candidate']} corrections, {counts['deferred']} deferred, "
               f"{counts['quarantined']} quarantined.")
         for blocker in review['blockers']:
             print(f'Blocker: {blocker}')
-    else:
-        print(output, end='')
     print(f'Private report: {run / "review.json"}')
-    if args.apply and review['status'] == 'prepared':
-        if args.review_and_apply:
-            if not (counts['new_candidate'] or counts['correction_candidate']):
-                print('No eligible player changes to import.')
-                return 0
-            if input('Approve player import? [y/N] ').strip().lower() not in ('y', 'yes'):
-                print('Player import declined.')
-                return 4
-        result = apply_run(run, snapshot, review, previous, policy)
-        print(f"Verified routine update: {result['admitted']} admitted, {result['selections']} statistics selections, "
-              f"{result['quarantined_corrections']} corrections held for freshness review.")
+    if not args.dry_run and review['status'] == 'prepared':
+        if not (counts['new_candidate'] or counts['correction_candidate']):
+            print('No eligible player changes to import.')
+            return 0
+        if target['revision'] != development.ROUTINE_SCHEMA:
+            raise ValueError('routine_schema_revision_required')
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            raise ValueError('interactive_terminal_required')
+        if input('Approve player import? [y/N] ').strip().lower() not in ('y', 'yes'):
+            print('Player import declined.')
+            return 4
+        result = apply_run(run, snapshot, review, previous, revisions)
+        print(f"Verified routine update: {result['admitted']} admitted, {result['selections']} statistics selections.")
     return int(review['status'] == 'blocked')
 
 

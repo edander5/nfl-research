@@ -117,7 +117,7 @@ def write_rows(connection, plan, raw, batch_id, changes, approval_sha256):
         evidence={'operation': OPERATION, 'approval_sha256': approval_sha256,
                   'manifest_sha256': plan['manifest_sha256'], 'cohort_sha256': plan['cohort_sha256'],
                   'accepted_baseline_sha256': plan['accepted_baseline_sha256'], 'counts': plan['counts'],
-                  **{key: plan[key] for key in ('policy_sha256', 'publisher_receipts') if key in plan},
+                  **{key: plan[key] for key in ('routine_version', 'publisher_receipts') if key in plan},
                   **({'allowlist_sha256': plan['allowlist_sha256']} if 'allowlist_sha256' in plan else {})},
     ))
     connection.execute(insert(PlayerGameStatRevision), revisions)
@@ -185,7 +185,7 @@ def apply_statistics_review(writer_engine, api_engine, rebuild, plan, check_auth
         'canonical_snapshot_sha256', 'accepted_baseline_sha256', 'counts')}
     if 'allowlist_sha256' in plan:
         record['allowlist_sha256'] = plan['allowlist_sha256']
-    record.update({key: plan[key] for key in ('policy_sha256', 'publisher_receipts', 'selection_sources', 'seasons') if key in plan})
+    record.update({key: plan[key] for key in ('routine_version', 'publisher_receipts', 'selection_sources', 'seasons') if key in plan})
     record.update(approval_sha256=approval_sha256, batch_id=str(batch_id) if changes else None)
     with writer_engine.connect().execution_options(isolation_level='READ COMMITTED') as connection:
         with connection.begin():
@@ -215,7 +215,7 @@ def apply_statistics_review(writer_engine, api_engine, rebuild, plan, check_auth
                 require(projected_snapshot(connection, plan['seasons']) == expected,
                         'pre_commit_baseline_mismatch')
             check_authority()
-            if 'policy_sha256' in plan:
+            if plan.get('routine_version') == 2:
                 private_json(journal / 'commit-intent.json', {
                     **record, 'outcome': 'applied' if changes else 'unchanged',
                     'verified_snapshot_sha256': expected['snapshot_sha256'], 'events': events,

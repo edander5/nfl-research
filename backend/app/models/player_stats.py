@@ -50,7 +50,8 @@ class PlayerIdentifier(Base):
             "(source_type = 'registry' AND review_sha256 IS NULL AND manifest_sha256 IS NULL "
             "AND approval_sha256 IS NULL) OR (review_sha256 IS NOT NULL AND review_sha256 ~ '^[0-9a-f]{64}$' "
             "AND manifest_sha256 IS NOT NULL AND manifest_sha256 ~ '^[0-9a-f]{64}$' "
-            "AND approval_sha256 IS NOT NULL AND approval_sha256 ~ '^[0-9a-f]{64}$')",
+            "AND ((approval_sha256 IS NOT NULL AND approval_sha256 ~ '^[0-9a-f]{64}$') "
+            "OR (source_type = 'weekly' AND approval_sha256 IS NULL)))",
             name="admission_evidence",
         ),
         CheckConstraint(

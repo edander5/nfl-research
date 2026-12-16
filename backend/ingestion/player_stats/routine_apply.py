@@ -1,11 +1,9 @@
-"""Policy-bound orchestration of the two guarded player writer transactions."""
+"""Reviewed orchestration of the two guarded player writer transactions."""
 import fcntl
 import json
 import os
 import re
 from contextlib import contextmanager
-from functools import partial
-from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy import create_engine, text
@@ -14,50 +12,12 @@ from sqlalchemy.engine import URL, make_url
 from ingestion.player_stats import routine, storage
 from ingestion.player_stats.planning import OPERATION, target as stats_target
 from offline import player_identity_development as development
-from offline.player_admission import pinned_json, plan as admission_plan
+from offline.player_admission import plan as admission_plan
 from offline.player_identities import fingerprint, read_snapshot
 from offline.player_identity_apply import apply_identity_review, private_json, write_proposal
 from offline.player_identity_runner import compose_transport
 
 PHASES = ('identity', 'statistics')
-
-
-class Policy:
-    def __init__(self, path, pin, state_dir, *, project=development.PROJECT):
-        if path is None or not pin:
-            raise ValueError('pinned_standing_policy_required')
-        if path.is_symlink() or path.stat().st_uid != os.geteuid() or path.stat().st_mode & 0o077:
-            raise ValueError('private_standing_policy_required')
-        self.path = path
-        self.sha256 = pin
-        self.state_dir = state_dir.resolve()
-        self.project = project
-        self.check(recovering=True)
-
-    def check(self, target=None, *, recovering=False):
-        record = pinned_json(self.path.read_bytes(), self.sha256, 'standing_policy')
-        endpoint = record['target']
-        expected = stats_target(endpoint['host'], endpoint['port'], development.DATABASE, project=self.project)
-        reader_target = {key: expected[key] for key in ('compose_project', 'database', 'host', 'port', 'revision')}
-        reader_target['reader'] = expected['verifier']
-        if (record.get('version') != 1 or record.get('approved') is not True
-                or record['scope'] != 'routine_private_player_ingestion' or record['seasons'] != list(routine.SEASONS)
-                or endpoint != reader_target or (target is not None and target != endpoint)
-                or record['state_dir'] != str(self.state_dir)
-                or record.get('retain_full_weekly_rows') is not True
-                or record.get('accepts_weekly_only_identity_risk') is not True
-                or record.get('accepts_restricted_writer_boundary') is not True
-                or record['source_urls'] != {name: spec[1] for name, spec in routine.sources_for(routine.SEASONS).items()}
-                or not all(isinstance(record.get(key), str) and record[key].strip()
-                           for key in ('approver', 'reference', 'rights_basis', 'archive_scope', 'backup_reference'))):
-            raise ValueError('standing_policy_scope_mismatch')
-        weeks = record['historical_weeks']
-        if not isinstance(weeks, dict) or any(not re.fullmatch(r'202[456]/(?:REG|POST)', key)
-                 or type(week) is not int or not 1 <= week <= 30 for key, week in weeks.items()):
-            raise ValueError('invalid_historical_weeks')
-        if not recovering:
-            development.approved_window(record)
-        return record
 
 
 @contextmanager
@@ -82,6 +42,8 @@ def outstanding_journals(root):
 def writer_target(target, phase):
     project = target['compose_project']
     endpoint = stats_target(target['host'], target['port'], target['database'], project=project)
+    if target['revision'] == development.ROUTINE_SCHEMA:
+        endpoint['revision'] = development.ROUTINE_SCHEMA
     if phase == 'identity':
         endpoint['writer'] = development.PRODUCTION_WRITER if project == development.PRODUCTION_PROJECT else development.WRITER
     return endpoint
@@ -90,9 +52,13 @@ def writer_target(target, phase):
 @contextmanager
 def open_phase(target, phase, *, writer=True, credentials=None):
     endpoint = writer_target(target, phase)
-    credentials = os.environ if credentials is None else credentials
     production = endpoint['compose_project'] == development.PRODUCTION_PROJECT
+    if credentials is None:
+        from ingestion.player_stats.production_setup import load_credentials
+        credentials = load_credentials(production)
     password_key = 'NFL_PLAYER_ROUTINE_PROD_API_PASSWORD' if production else 'NFL_PLAYER_ROUTINE_API_PASSWORD'
+    if not credentials.get(password_key):
+        raise ValueError('player_api_credentials_required')
     password = credentials[password_key]
     api_url = URL.create('postgresql+psycopg', endpoint['verifier'], password,
                          endpoint['host'], endpoint['port'], endpoint['database'])
@@ -100,6 +66,8 @@ def open_phase(target, phase, *, writer=True, credentials=None):
         prefix = 'NFL_IDENTITY' if phase == 'identity' else 'NFL_PLAYER_STATS'
         environment = 'PROD' if production else 'DEV'
         key = f'{prefix}_{environment}_WRITER_URL'
+        if not credentials.get(key):
+            raise ValueError('player_writer_credentials_required')
         url = make_url(credentials[key])
         if (url.drivername != api_url.drivername or url.query or not url.password or url.password == password
                 or (url.database, url.host, url.port, url.username)
@@ -131,10 +99,8 @@ def source_revisions(root, project):
     return revisions, history
 
 
-def statistics_plan(report, endpoint, snapshot, policy_sha256, revisions):
+def statistics_plan(report, endpoint):
     changes = []
-    quarantine = []
-    pointers = {(row['player_id'], row['game_id']): row for row in snapshot['accepted_player_baseline']}
     source_files = report['sources']
     for action in ('new_candidate', 'correction_candidate', 'unchanged_accepted_record'):
         for entry in report['records'][action]:
@@ -143,23 +109,13 @@ def statistics_plan(report, endpoint, snapshot, policy_sha256, revisions):
             if player_id is None:
                 continue
             evidence = row['provenance']
-            if action == 'correction_candidate':
-                pointer = pointers[player_id, row['game_id']]
-                previous = revisions.get(pointer['revision_id'])
-                current = source_files[evidence['source_file']]
-                old_time = routine.publisher_time(previous) if previous else None
-                new_time = routine.publisher_time(current)
-                if (not old_time or not new_time or new_time <= old_time or previous['sha256'] != pointer['source_sha256']
-                        or current['sha256'] == previous['sha256'] or current['url'] != previous['url']):
-                    quarantine.append({**evidence, 'reasons': ['correction_freshness_unverified']})
-                    continue
             changes.append({**entry, 'candidate': {**row, 'provenance': {
                 **evidence, 'source_player_id': evidence['gsis_id'],
             }}})
     sources = [{'file': name, **receipt} for name, receipt in sorted(source_files.items())]
     plan = {
         'operation': OPERATION, 'target': endpoint, 'seasons': report['seasons'],
-        'policy_sha256': policy_sha256, 'publisher_receipts': source_files,
+        'routine_version': 2, 'publisher_receipts': source_files,
         'selection_sources': {
             f"{row['canonical_player_id']}/{row['game_id']}": row['provenance']['source_file']
             for row in (entry['candidate'] for entry in changes)
@@ -169,27 +125,22 @@ def statistics_plan(report, endpoint, snapshot, policy_sha256, revisions):
         'accepted_baseline_sha256': report['accepted_baseline_sha256'],
         'candidate_sha256': report['review_sha256'], 'cohort_sha256': fingerprint(changes),
         'cohort': changes, 'sources': sources,
-        'counts': {**report['counts'], 'correction_candidate': report['counts']['correction_candidate'] - len(quarantine),
-                   'quarantined': report['counts']['quarantined'] + len(quarantine)},
-        'quarantine': quarantine,
+        'counts': report['counts'],
     }
     return {**plan, 'review_sha256': fingerprint(plan)}
 
 
-def apply_run(run, snapshot, report, previous, policy):
+def apply_run(run, snapshot, report, previous, revisions):
     target, seasons = report['target'], report['seasons']
     files = report['sources']
     manifest = run / 'manifest.json'
     prior_path = run / 'identities-v2.json'
     manifest_sha = report['manifest_sha256']
-    scope = policy.check(target)
     project = target['compose_project']
-    revisions, history = source_revisions(run.parent, project)
-    previous = [*previous, *history]
-    historical = report['mode'] == 'historical_backfill'
+    if target['revision'] != development.ROUTINE_SCHEMA:
+        raise ValueError('routine_schema_revision_required')
 
     def check_authority():
-        policy.check(target)
         archived, _, _ = routine.replay_sources(seasons, manifest, manifest_sha)
         if archived != files:
             raise ValueError('capture_changed_during_apply')
@@ -197,15 +148,18 @@ def apply_run(run, snapshot, report, previous, policy):
             raise ValueError('stale_source_evidence')
 
     def review_again(baseline, path, raw=None):
-        return routine.build_review(run, baseline, target, seasons, historical, files, previous,
-                                    baseline_path=path, historical_weeks=scope['historical_weeks'],
-                                    raw_statistics=raw)
+        return routine.build_review(run, baseline, target, seasons, files, previous,
+                                    revisions=revisions, baseline_path=path, raw_statistics=raw)
+
+    from ingestion.player_stats.production_setup import load_credentials, verify_writers
 
     check_authority()
     if report != review_again(snapshot, prior_path) or report['status'] != 'prepared':
         raise ValueError('routine_review_changed')
+    credentials = load_credentials(project == development.PRODUCTION_PROJECT)
+    verify_writers(target, credentials)
     private_json(run / 'authority.json', {
-        'policy_sha256': policy.sha256, 'policy': scope, 'review_sha256': report['review_sha256'], 'target': target,
+        'routine_version': 2, 'review_sha256': report['review_sha256'], 'target': target,
         'manifest_sha256': manifest_sha, 'sources': files, 'seasons': seasons,
         'canonical_snapshot_sha256': report['canonical_snapshot_sha256'],
         'accepted_baseline_sha256': report['accepted_baseline_sha256'],
@@ -217,14 +171,18 @@ def apply_run(run, snapshot, report, previous, policy):
         allowlist = run / 'identity-selection.json'
         private_json(allowlist, selected)
         pin = routine.digest(allowlist.read_bytes())
-        rebuild = partial(admission_plan, [run / f'stats_player_week_{year}.csv' for year in seasons],
-                          run / 'games.csv', None, manifest, manifest_sha, prior_path,
-                          routine.digest(prior_path.read_bytes()), allowlist, seasons=seasons, weekly_only=True)
+        eligible_games = {key for key, item in report['completion_evidence'].items()
+                          if item['deferred_reason'] is None}
+        prior_pin = routine.digest(prior_path.read_bytes())
 
         def rebuild_identities():
             if routine.digest(allowlist.read_bytes()) != pin:
                 raise ValueError('identity_selection_changed')
-            return rebuild()
+            return admission_plan(
+                [run / f'stats_player_week_{year}.csv' for year in seasons],
+                run / 'games.csv', None, manifest, manifest_sha, prior_path, prior_pin,
+                allowlist, seasons=seasons, weekly_only=True, eligible_games=eligible_games,
+            )
 
         approved = rebuild_identities()
         if approved['proposed_gsis_ids'] != selected or approved['status'] != 'review_only':
@@ -232,13 +190,12 @@ def apply_run(run, snapshot, report, previous, policy):
         identity_writer = writer_target(target, 'identity')['writer']
         proposal = fingerprint(write_proposal(approved, database=target['database'], writer=identity_writer))
         private_json(run / 'identity-plan.json', approved)
-        proof = fingerprint({'policy_sha256': policy.sha256, 'proposal_sha256': proposal, 'target': target})
-        with open_phase(target, 'identity') as (writer, api, endpoint):
+        with open_phase(target, 'identity', credentials=credentials) as (writer, api, endpoint):
             mappings = apply_identity_review(
                 writer, api, rebuild_identities, approved, check_authority, run / 'identity',
                 database=target['database'], writer=identity_writer, target=target,
-                proposal_sha256=proposal, approval_sha256=proof,
-                evidence={'policy_sha256': policy.sha256, 'seasons': seasons},
+                proposal_sha256=proposal, approval_sha256=None,
+                evidence={'routine_version': 2, 'seasons': seasons, 'routine_review_sha256': report['review_sha256']},
                 writer_guard=lambda connection: storage.database_guard(
                     connection, endpoint, identity_writer, identity_writer=True),
             )
@@ -258,16 +215,30 @@ def apply_run(run, snapshot, report, previous, policy):
         updated = review_again(latest, after_path, raw)
         if updated['status'] != 'prepared':
             raise ValueError('statistics_review_blocked')
-        return statistics_plan(updated, endpoint, latest, policy.sha256, revisions), raw
+        return statistics_plan(updated, endpoint), raw
 
     plan, _ = rebuild_stats()
+    # Identity admission may fill in UUIDs. The rows selected for writing must
+    # still be the exact source rows the operator reviewed.
+    def reviewed_rows(entries):
+        rows = []
+        for entry in entries:
+            action = entry['comparison']['action']
+            if action in storage.WRITES:
+                source = entry['candidate']['provenance']
+                rows.append((action, source['source_file'], source['source_line'], source['source_record_sha256']))
+        return sorted(rows)
+
+    expected_rows = reviewed_rows(entry for action in storage.WRITES for entry in report['records'][action])
+    actual_rows = reviewed_rows(plan['cohort'])
+    if actual_rows != expected_rows:
+        raise ValueError('statistics_selection_changed')
     private_json(run / 'statistics-plan.json', plan)
     changes = [entry for entry in plan['cohort'] if entry['comparison']['action'] in storage.WRITES]
     if changes:
-        proof = fingerprint({'policy_sha256': policy.sha256, 'review_sha256': plan['review_sha256']})
-        with open_phase(target, 'statistics') as (writer, api, _):
+        with open_phase(target, 'statistics', credentials=credentials) as (writer, api, _):
             result = storage.apply_statistics_review(
-                writer, api, rebuild_stats, plan, check_authority, proof, run / 'statistics',
+                writer, api, rebuild_stats, plan, check_authority, None, run / 'statistics',
             )
         count = len(result['events'])
     else:
@@ -276,13 +247,13 @@ def apply_run(run, snapshot, report, previous, policy):
             raise ValueError('stale_baseline_before_noop')
         check_authority()
         count = 0
-    result = {'admitted': len(mappings), 'selections': count, 'policy_sha256': policy.sha256,
-              'quarantined_corrections': len(plan['quarantine']), 'statistics_review_sha256': plan['review_sha256']}
+    result = {'admitted': len(mappings), 'selections': count,
+              'statistics_review_sha256': plan['review_sha256']}
     private_json(run / 'result.json', result)
     return result
 
 
-def recover_run(root, run_id, policy):
+def recover_run(root, run_id, project):
     if not re.fullmatch(r'run-[a-z0-9_]{8}', run_id):
         raise ValueError('invalid_run_id')
     journals = [entry for entry in outstanding_journals(root) if entry.parent.name == run_id]
@@ -295,10 +266,19 @@ def recover_run(root, run_id, policy):
     intent = read_json(intent_path) if intent_path.exists() else None
     if intent is not None and any(intent.get(key) != value for key, value in pending.items()):
         raise ValueError('recovery_intent_mismatch_manual_audit_required')
-    target = read_json(journal.parent / 'authority.json')['target']
-    policy.check(target, recovering=True)
-    if pending['policy_sha256'] != policy.sha256:
-        raise ValueError('recovery_policy_mismatch')
+    authority = read_json(journal.parent / 'authority.json')
+    target = authority['target']
+    if target['compose_project'] != project:
+        raise ValueError('recovery_target_mismatch')
+    endpoint = writer_target(target, phase)
+    development.verify_compose(endpoint)
+    if pending['target'] != (target if phase == 'identity' else endpoint):
+        raise ValueError('recovery_target_mismatch')
+    if pending['manifest_sha256'] != authority['manifest_sha256']:
+        raise ValueError('recovery_manifest_mismatch')
+    if pending.get('routine_version') != 2 and (
+            not pending.get('policy_sha256') or pending['policy_sha256'] != authority.get('policy_sha256')):
+        raise ValueError('recovery_journal_evidence_mismatch')
     old_sha = pending.get('canonical_snapshot_sha256', pending.get('baseline_sha256'))
     with open_phase(target, phase, writer=phase == 'statistics') as (writer, api, endpoint):
         with api.connect().execution_options(isolation_level='REPEATABLE READ') as connection:

@@ -1,6 +1,7 @@
 """Guarded identity admission against the disposable synthetic PostgreSQL fixture."""
 import ipaddress
 import json
+import sys
 from datetime import datetime, timedelta, timezone
 from io import StringIO
 from pathlib import Path
@@ -268,7 +269,7 @@ def test_atomic_apply_verifies_and_rejects_retries(pg_engine, engines, tmp_path,
     after = exported(engines[1])
     assert [row for row in after['player_mappings'] if row in mappings] == sorted(
         mappings, key=lambda row: row['player_id'])
-    assert after['accepted_player_baseline'] == []
+    assert after['accepted_player_baseline'] == json.loads(setup.ids.read_bytes())['accepted_player_baseline']
     assert receipt['verified_snapshot_sha256'] == after['snapshot_sha256']
     assert contents(pg_engine, PRESERVED_TABLES) == before
     keys = {row['external_id'] for row in mappings}
@@ -370,7 +371,10 @@ def test_development_target_guard(pg_engine, engines, tmp_path, monkeypatch, cap
             api_container['Config']['Labels']['com.docker.compose.service'] = 'api'
             return SimpleNamespace(stdout=json.dumps([api_container]))
         assert args[:4] == ['docker', 'exec', '-i', 'synthetic-api']
-        return run_subprocess(args[4:], **kwargs)
+        relay = args[6].replace('sys.argv[1], 5432', 'sys.argv[1], int(sys.argv[2])')
+        return run_subprocess(
+            [sys.executable, '-c', relay, pg_engine.url.host, str(pg_engine.url.port or 5432)], **kwargs
+        )
 
     monkeypatch.setattr(development.subprocess, 'run', docker)
     binding = {key: report[key] for key in ('review_sha256', 'manifest_sha256', 'allowlist_sha256',

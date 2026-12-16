@@ -146,6 +146,10 @@ def import_database(request, pg_engine):
         yield engine
     finally:
         engine.dispose()
+        with pg_engine.connect().execution_options(isolation_level='AUTOCOMMIT') as connection:
+            connection.exec_driver_sql('DROP DATABASE nfl_research_dev')
+            connection.exec_driver_sql('DROP ROLE IF EXISTS nfl_identity_prod_writer, nfl_player_stats_prod_writer, '
+                                       'nfl_identity_dev_writer, nfl_player_stats_dev_writer')
 
 
 @pytest.fixture
@@ -420,10 +424,10 @@ def test_guarded_import_and_api(import_database, importer, tmp_path, monkeypatch
     monkeypatch.setattr('sys.stdin', StringIO(capsys.readouterr().out))
     url = writer.url.set(host=endpoint['host'], port=endpoint['port'])
     prefix = 'NFL_PLAYER_STATS_DEV' if is_dev else 'NFL_PLAYER_STATS_TEST'
-    if pg_engine.url.host.startswith('/') and not is_dev:
+    if not is_dev:
         from ingestion.player_stats import __main__ as cli
         monkeypatch.setattr(cli, 'create_engine', lambda url, **kwargs: create_engine(
-            url, **(kwargs | {'connect_args': kwargs['connect_args'] | {'host': pg_engine.url.host}})))
+            url, **(kwargs | {'connect_args': kwargs['connect_args'] | {'host': pg_engine.url.host, 'port': pg_engine.url.port}})))
     monkeypatch.setenv(f'{prefix}_WRITER_URL', url.render_as_string(hide_password=False))
     monkeypatch.setenv(f'{prefix}_API_PASSWORD', API_PASSWORD)
     writer.dispose()  # Release the single writer slot for the CLI engine.
@@ -432,7 +436,7 @@ def test_guarded_import_and_api(import_database, importer, tmp_path, monkeypatch
         @contextmanager
         def direct_disposable_transport(selected):
             development.verify_compose(selected)
-            yield {'connect_timeout': 5}
+            yield {'connect_timeout': 5, 'host': pg_engine.url.host, 'port': pg_engine.url.port}
         monkeypatch.setattr('ingestion.player_stats.__main__.compose_transport', direct_disposable_transport)
     assert main(['apply', *approval_args, *input_args, *transport_args]) == 0
     result = json.loads((journal / 'verified.json').read_bytes())

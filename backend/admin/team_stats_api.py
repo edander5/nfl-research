@@ -20,14 +20,14 @@ def main(argv=None):
             if connection.scalar(text('SELECT current_database()')) != 'nfl_research_dev':
                 raise ValueError('database_guard')
             revision = connection.scalar(text('SELECT version_num FROM public.alembic_version'))
-            if revision not in ('0002_team_stats', '0003_player_stats', '0004_player_identity_sources', '0005_team_punts'):
+            if revision not in ('0002_team_stats', '0003_player_stats', '0004_player_identity_sources', '0005_team_punts', '0006_player_routine_review'):
                 raise ValueError('revision_guard')
             # Fixed NOLOGIN owner; only an administrator/authorized owner can assume it.
             connection.exec_driver_sql('SET LOCAL ROLE nfl_owner')
             if args.apply:
                 grant_api_stats(connection)
             installed = installed_api_stats_columns(connection)
-            if revision == '0005_team_punts' and TEAM_PUNTS not in installed:
+            if revision in ('0005_team_punts', '0006_player_routine_review') and TEAM_PUNTS not in installed:
                 raise ValueError('punt_table_missing')
             checks = {table: {column: connection.scalar(text(
                 'SELECT has_column_privilege(\'nfl_api\', :table, :column, \'SELECT\')'),

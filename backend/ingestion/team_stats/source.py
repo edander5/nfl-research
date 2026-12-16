@@ -32,9 +32,9 @@ class AcquisitionError(ValueError):
     pass
 
 
-def check_url(url):
+def check_url(url, *, hosts=HOSTS):
     parts = urlsplit(url)
-    if (parts.scheme != 'https' or parts.hostname not in HOSTS or parts.port not in (None, 443)
+    if (parts.scheme != 'https' or parts.hostname not in hosts or parts.port not in (None, 443)
             or parts.username or parts.password or parts.fragment):
         raise AcquisitionError('unapproved_url')
 
@@ -43,19 +43,22 @@ class Redirects(HTTPRedirectHandler):
     max_redirections = 3
     max_repeats = 1
 
+    def __init__(self, hosts=HOSTS):
+        self.hosts = hosts
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        check_url(newurl)
+        check_url(newurl, hosts=self.hosts)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def fetch(url, limit=MAX_BYTES):
-    check_url(url)
+def fetch(url, limit=MAX_BYTES, *, hosts=HOSTS):
+    check_url(url, hosts=hosts)
     request = Request(url, headers={'User-Agent': 'nfl-research-offline-team-stats-audit/1',
                                    'Accept-Encoding': 'identity'})
     start = time.monotonic()
     try:
-        with build_opener(Redirects()).open(request, timeout=15) as response:
-            check_url(response.url)
+        with build_opener(Redirects(hosts)).open(request, timeout=15) as response:
+            check_url(response.url, hosts=hosts)
             if response.status != 200 or response.headers.get('Content-Encoding') not in (None, 'identity'):
                 raise AcquisitionError('unexpected_response')
             length = response.headers.get('Content-Length')

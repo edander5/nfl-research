@@ -186,6 +186,7 @@ def validate(stats_paths, schedule_path, manifest, *, players_path=None, registr
                 pass  # The full row validation below reports invalid season tokens.
     schedule = audit.read(schedule_path, {'game_id','season','week','game_type','home_team','away_team','home_score','away_score'}, 'schedule')
     games = defaultdict(list)
+    schedule_evidence = {}
     for source, line, row in schedule:
         try:
             if integer(row['season']) not in years:
@@ -196,6 +197,10 @@ def validate(stats_paths, schedule_path, manifest, *, players_path=None, registr
             if home == away or (scores[0] is None) != (scores[1] is None):
                 raise ValueError('invalid_schedule_sides_or_score_pair')
             games[row['game_id']].append((context, home, away, scores[0] is not None))
+            if details is not None:
+                schedule_evidence[row['game_id']] = {
+                    'line': line, 'context': context, 'home': home, 'away': away, 'scores': scores,
+                }
         except ValueError as error:
             audit.issue('invalid_schedule_record', blocked=True, source=source, line=line, row=row, detail=error)
     for game, matches in games.items():
@@ -418,7 +423,7 @@ def validate(stats_paths, schedule_path, manifest, *, players_path=None, registr
             'statistics_games_without_participation_evidence':missing_evidence})
     if details is not None:
         details.update(statistics=statistics, records=records, events=audit.events,
-                       registry_rows=registry_rows)
+                       registry_rows=registry_rows, schedule_evidence=schedule_evidence)
     status = 'blocked' if audit.blocked else 'incomplete' if audit.incomplete else 'valid'
     return {'version':1,'status':status,'exit_code':EXITS[status],
             'database_identity_verified':False,

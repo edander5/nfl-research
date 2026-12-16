@@ -658,3 +658,21 @@ and private credentials. Routine updates use the existing restricted grants
 and operator approvals. Setup and rotation stop while a player journal needs
 recovery. Development keeps its short-lived login procedure.
 [Laptop setup](routine-player-data-ingestion.md#one-time-setup)
+
+
+## Routine player ingestion with game completion evidence — 2026-12-15
+
+The owner approved one reviewed player workflow for 2024–2026 across the two
+launchers and both environments. Use verified canonical FINAL or a finished
+nflverse game ID corroborated by a matching captured schedule record and both
+scores. This supports weekly updates while preserving canonical schedule and
+chronology. Require eligible, validated games for weekly identity
+corroboration. Keep one default-no confirmation for changing player reviews.
+
+The migration allows routine weekly identity rows to keep review and manifest
+digests with a null approval digest. This supersedes the earlier routine
+policy, manual historical bounds and policy-linked writer expiry. Preserve
+previous approval evidence, restricted writer roles and grants, source
+archives, audited corrections and both generations of recovery journals.
+Manual import and retraction retain their separate authorization contracts.
+[Operator steps](routine-player-data-ingestion.md)

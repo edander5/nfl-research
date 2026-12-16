@@ -50,7 +50,7 @@ def extract_receipt(manifest, filename, source_pin, allowlist_sha256):
 
 def plan(stats_paths, schedule_path, players_path, manifest_path, manifest_sha256,
          identity_path, identity_sha256, allowlist_path, *, seasons, registry_source_sha256=None,
-         weekly_only=False):
+         weekly_only=False, eligible_games=None):
     seasons = sorted(set(seasons))
     if not stats_paths or not seasons or any(type(year) is not int or not 1000 <= year <= 9999 for year in seasons):
         raise ValueError('statistics_and_four_digit_seasons_required')
@@ -153,6 +153,8 @@ def plan(stats_paths, schedule_path, players_path, manifest_path, manifest_sha25
     incomplete_metadata = set()
     weekly_identity_quarantine = set()
     for source, line, row in details['statistics']:
+        if eligible_games is not None and row['game_id'] not in eligible_games:
+            continue
         key = row['player_id']
         reasons = set(events[source, line])
         conflicts[key].update(reasons & {'ambiguous_game_match', 'game_context_mismatch'})

@@ -266,7 +266,7 @@ def apply_identity_review(writer_engine, api_engine, rebuild_plan, reviewed, che
             expected.pop('snapshot_sha256')
             expected['snapshot_sha256'] = fingerprint(expected)
             check_authority()
-            if 'policy_sha256' in evidence:
+            if evidence.get('routine_version') == 2:
                 private_json(journal / 'commit-intent.json', {
                     **record, 'verified_snapshot_sha256': expected['snapshot_sha256'],
                 })
