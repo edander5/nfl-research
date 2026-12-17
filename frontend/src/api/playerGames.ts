@@ -75,7 +75,7 @@ interface PlayerSearchResponse {
   meta: { limit: number; returned_count: number; has_more: boolean };
 }
 
-export function searchPlayers(search: string, signal?: AbortSignal) {
-  const params = new URLSearchParams({ search, offense_only: 'true' });
+export function searchPlayers(search: string, signal?: AbortSignal, offenseOnly = true) {
+  const params = new URLSearchParams({ search, offense_only: String(offenseOnly) });
   return read<PlayerSearchResponse>(`/api/players?${params}`, signal);
 }

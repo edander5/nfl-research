@@ -51,3 +51,25 @@ def test_pending_player_journal_stops_before_schedule(monkeypatch, tmp_path, pro
     (phase / 'pending.json').write_text('{}')
     monkeypatch.setattr(module, 'run_updater', lambda *_: pytest.fail('unexpected updater call'))
     assert module.main(['--production'] if production else []) == 2
+
+
+@pytest.mark.parametrize('production', [False, True])
+def test_unified_refreshes_availability_after_successful_updates(monkeypatch, tmp_path, capsys, production):
+    monkeypatch.setattr(module.sys.stdin, 'isatty', lambda: True)
+    monkeypatch.setattr(module.sys.stdout, 'isatty', lambda: True)
+    state_key = 'NFL_PLAYER_ROUTINE_PROD_STATE_DIR' if production else 'NFL_PLAYER_ROUTINE_STATE_DIR'
+    monkeypatch.setenv(state_key, str(tmp_path))
+    calls = []
+
+    def run(argv, env, **kwargs):
+        calls.append(argv)
+        return SimpleNamespace(returncode=2 if argv[0] == 'docker' else 0)
+
+    monkeypatch.setattr(module.subprocess, 'run', run)
+    assert module.main(['--production'] if production else []) == 2
+    assert [call[0].rsplit('/', 1)[-1] for call in calls] == [
+        'update-nfl-data.sh', 'update-nfl-player-data.sh', 'docker',
+    ]
+    assert calls[-1][-3:] == ['python', '-m', 'ingestion.availability']
+    assert ('compose.production.yaml' in calls[-1]) is production
+    assert 'Depth charts and injuries: Stopped (exit 2)' in capsys.readouterr().out

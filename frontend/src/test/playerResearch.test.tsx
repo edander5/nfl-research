@@ -35,7 +35,7 @@ function expectSample(count: number) {
 }
 
 
-function stubLive(data: PlayerGame[], status = 200, searchHits: PlayerSearchHit[] = []) {
+function stubLive(data: PlayerGame[], status = 200, searchHits: PlayerSearchHit[] = [], hasMore = false) {
   const payload: PlayerGameLog = {
     data,
     meta: { player_id: liveId, season: 2026, season_type: 'REG', returned_count: data.length,
@@ -43,7 +43,7 @@ function stubLive(data: PlayerGame[], status = 200, searchHits: PlayerSearchHit[
   };
   const fetchMock = vi.fn(async (url: string) => {
     const searching = url.startsWith('/api/players?');
-    const body = searching ? { data: searchHits, meta: { limit: 20, returned_count: searchHits.length, has_more: false } } : payload;
+    const body = searching ? { data: searchHits, meta: { limit: 20, returned_count: searchHits.length, has_more: hasMore } } : payload;
     return new Response(JSON.stringify(body), {
       status: searching ? 200 : status, headers: { 'content-type': 'application/json' },
     });
@@ -77,6 +77,49 @@ describe('Player research',()=>{
     choose('Statistic','attempts');
     expect(screen.getByLabelText('Prop line')).toHaveValue(null);
   });
+  it.each(['DE', 'K'])('resolves a case-insensitive exact %s name on a complete result set', async position => {
+    const fetcher = stubLive([], 200, [
+      { ...player, display_name: 'Another Example Player', player_id: 'another-player' },
+      { ...player, position },
+    ]);
+    mount('/players?name=eXample+player');
+    expect(await screen.findByRole('heading', { name: `Example Player · ${position}` })).toBeVisible();
+    expect(fetcher).toHaveBeenCalledWith('/api/players?search=eXample+player&offense_only=false', expect.anything());
+    expect(fetcher).toHaveBeenCalledWith(expect.stringContaining(`/api/players/${liveId}/games`), expect.anything());
+    expect(screen.getByLabelText('Player')).toHaveValue('');
+  });
+
+  it('keeps ambiguous names in the picker for keyboard selection', async () => {
+    const fetcher = stubLive([], 200, [
+      { ...player, position: 'DE' },
+      { ...player, player_id: 'another-player', position: 'K' },
+    ]);
+    mount('/players?name=Example+Player');
+    await screen.findByRole('option', { name: 'Example Player · DE' });
+    expect(screen.getByLabelText('Player')).toHaveValue('Example Player');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(screen.getByLabelText('Player'), { key: 'Enter' });
+    expect(await screen.findByRole('heading', { name: 'Example Player · DE' })).toBeVisible();
+  });
+
+  it('keeps a unique exact match for manual selection when results are incomplete', async () => {
+    const fetcher = stubLive([], 200, [{ ...player, position: 'K' }], true);
+    mount('/players?name=Example+Player');
+    await screen.findByRole('option', { name: 'Example Player · K' });
+    expect(screen.getByLabelText('Player')).toHaveValue('Example Player');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a missing name prefilled after the picker loses focus', async () => {
+    const fetcher = stubLive([]);
+    mount('/players?name=Missing+Player');
+    expect(await screen.findByText('No players found')).toBeVisible();
+    const picker = screen.getByLabelText('Player');
+    fireEvent.blur(picker, { relatedTarget: screen.getByLabelText('Season') });
+    expect(picker).toHaveValue('Missing Player');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it('handles empty results',async()=>{
     stubLive([]);
     mount();

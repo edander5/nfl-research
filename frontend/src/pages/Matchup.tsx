@@ -7,6 +7,7 @@ import { Empty, Failure, Loading, ScoreLabel, SourceLink } from '../components/s
 import { Card, CardContent } from '../components/ui/card';
 import { TeamLogo } from '../components/TeamLogo';
 import { PreviewTeamLogs } from '../components/PreviewTeamLogs';
+import { DepthCharts } from '../components/DepthCharts';
 import { BettingMarkets } from '../components/BettingMarkets';
 import { MatchupComparison } from '../components/MatchupComparison';
 import { TeamPerformanceTrends } from '../components/TeamPerformanceTrends';
@@ -19,6 +20,7 @@ const sections = [
   ['comparison-ranks', 'Comparison Ranks'],
   ['performance-trends', 'Performance Trends'],
   ['market-research', 'Market Research'],
+  ['depth-charts-injuries', 'Depth Charts & Injuries'],
   ['game-information', 'Game Information'],
 ] as const;
 
@@ -82,6 +84,7 @@ export function Matchup() {
     <MatchupComparison key={game.id} game={game} />
     <TeamPerformanceTrends key={`trends-${game.id}`} game={game} />
     <GameTotalResearch key={`game-research-${game.id}`} game={game} />
+    <DepthCharts key={`availability-${game.id}`} game={game} />
     <section id="game-information" tabIndex={-1} aria-labelledby="game-information-title">
       <Card><CardContent>
         <h2 className="detail-title" id="game-information-title">Game Information</h2>

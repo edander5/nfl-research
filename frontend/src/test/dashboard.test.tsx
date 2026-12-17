@@ -8,6 +8,7 @@ import { detail, emptyRankings, noMarkets, noTeamLogs, noTrends, noGameResearch,
 function response(data: unknown, status=200) { return new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}}); }
 function defaultResponse(url: string) {
   if (url === '/api/seasons') return response(seasons);
+  if (url.endsWith('/availability')) return response({ state: 'no_snapshot', teams: [], sources: [] });
   if (url.startsWith('/api/games/')) return response(detail());
   const parsed = new URL(url, 'http://test');
   const year = Number(parsed.pathname.split('/')[3]);
@@ -51,7 +52,8 @@ describe('matchup navigation', () => {
     mock(); open(`/games/${id}?returnTo=%2Fschedule%2F2026%2FREG%2F2`);
     const nav = await screen.findByRole('navigation', { name: 'Game Preview sections' });
     const links = within(nav).getAllByRole('link');
-    expect(links).toHaveLength(7);
+    expect(links).toHaveLength(8);
+    expect(within(nav).getByRole('link', { name: 'Depth Charts & Injuries' })).toBeInTheDocument();
     for (const anchor of links) {
       const href = new URL(anchor.getAttribute('href')!, 'http://test');
       const target = document.getElementById(href.hash.slice(1));

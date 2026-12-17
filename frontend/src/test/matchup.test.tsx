@@ -33,6 +33,7 @@ function mock(data = game(), handler: (url: string) => Response | Promise<Respon
     if (url.includes('/game-research?')) return json(noGameResearch(url));
     if (url.includes('/trends?')) return json(noTrends(url));
     if (url.startsWith('/api/teams/')) return json(noTeamLogs);
+    if (url.endsWith('/availability')) return json({ state: 'no_snapshot', teams: [], sources: [] });
     if (url.endsWith('/markets')) return json(noMarkets(data));
     if (url.startsWith('/api/team-rankings')) return handler(url);
     if (url === `/api/games/${id}`) return json(detail(data));
@@ -53,6 +54,8 @@ const table = () => screen.getByRole('table');
 describe('Game Preview season comparison', () => {
   it('uses one league request for all four categories, canonical identities and authoritative ranks', async () => {
     const fetcher = mock(); open(); await screen.findByRole('table');
+    expect(await screen.findByRole('heading', { name: 'Depth Charts & Injuries' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Depth Charts & Injuries' })).toHaveAttribute('href', `/games/${id}#depth-charts-injuries`);
     const rows = within(table()).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(4);
     expect(within(table()).getAllByRole('columnheader').map(header => header.textContent)).toEqual(['Offense', 'Opposing defense']);

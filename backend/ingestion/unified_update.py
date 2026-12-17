@@ -23,6 +23,20 @@ def run_updater(script, args, env):
     return 128 - code if code < 0 else code
 
 
+def refresh_availability(production, env):
+    compose = ['docker', 'compose', '--project-name', 'nfl-research-prod' if production else 'nfl-research-dev',
+               '--env-file', '.env.production' if production else '.env', '-f', 'compose.yaml']
+    if production:
+        compose.extend(['-f', 'compose.production.yaml'])
+        private_keys = {'POSTGRES_DB', 'POSTGRES_USER', 'POSTGRES_PASSWORD', 'API_DB_PASSWORD', 'INGEST_DB_PASSWORD'}
+        env = {key: value for key, value in env.items() if key not in private_keys}
+    result = subprocess.run([
+        *compose, '--profile', 'scheduler', 'run', '--build', '--rm', '--no-deps', '-T', 'scheduler',
+        'python', '-m', 'ingestion.availability',
+    ], cwd=ROOT, env=env, check=False).returncode
+    return 128 - result if result < 0 else result
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--production', action='store_true', help='Update the private production deployment')
@@ -32,7 +46,8 @@ def main(argv=None):
     environment = 'Production' if args.production else 'Development'
     deployment = ['--production'] if args.production else []
     schedule_target = '--production' if args.production else '--development'
-    results = {'Schedule and team statistics': 'Not run', 'Player statistics': 'Not run'}
+    results = {'Schedule and team statistics': 'Not run', 'Player statistics': 'Not run',
+               'Depth charts and injuries': 'Not run'}
     from ingestion.player_stats.production_setup import CREDENTIALS
     from ingestion.player_stats.routine import state_directory
     from ingestion.player_stats.routine_apply import outstanding_journals
@@ -52,6 +67,11 @@ def main(argv=None):
             return result
         stage = 'Player statistics'
         result = run_updater('update-nfl-player-data.sh', deployment, os.environ)
+        results[stage] = outcome(result)
+        if result:
+            return result
+        stage = 'Depth charts and injuries'
+        result = refresh_availability(args.production, schedule_env)
         results[stage] = outcome(result)
         return result
     except (KeyboardInterrupt, EOFError):

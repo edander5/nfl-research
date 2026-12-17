@@ -6,6 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException
 
 from app.api.errors import database_unavailable, http_error, invalid_request, missing_game, missing_player, missing_team, invalid_trend_matchup
+from app.api.availability import router as availability_router
 from app.api.markets import router as markets_router
 from app.api.player_stats import PlayerNotFound, router as player_stats_router
 from app.api.team_rankings import router as team_rankings_router
@@ -49,4 +50,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(player_stats_router)
     app.include_router(team_rankings_router)
     app.include_router(markets_router)
+    app.include_router(availability_router)
     return app

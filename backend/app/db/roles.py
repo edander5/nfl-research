@@ -16,7 +16,8 @@ PLAYER_STATS = ('players', 'player_identifiers', 'player_stats_batches',
 PLAYER_FUNCTIONS = {'player_stats_append_only', 'player_stats_check_artifact',
     'player_stats_check_identifier', 'player_stats_context_valid', 'player_stats_check_revision',
     'player_stats_lock_selection', 'player_stats_check_selection', 'player_stats_record_selection'}
-TABLES = SCHEDULE + STATS + PLAYER_STATS + (TEAM_PUNTS, 'alembic_version')
+AVAILABILITY = ('availability_snapshots', 'team_availability')
+TABLES = SCHEDULE + STATS + PLAYER_STATS + AVAILABILITY + (TEAM_PUNTS, 'alembic_version')
 
 
 # Public projections only: never grant table-wide SELECT on these tables.
@@ -123,6 +124,9 @@ def provision(connection, api_password, ingestion_password):
         grant_api_stats(connection)
     if TEAM_PUNTS in existing:
         connection.exec_driver_sql(f'GRANT SELECT, INSERT ON public.{TEAM_PUNTS} TO nfl_ingest')
+    for table in sorted(existing.intersection(AVAILABILITY)):
+        connection.exec_driver_sql(f'GRANT SELECT ON public.{table} TO nfl_api')
+        connection.exec_driver_sql(f'GRANT SELECT, INSERT, UPDATE ON public.{table} TO nfl_ingest')
     # Owner-created future objects must not accidentally become public/executable.
     connection.exec_driver_sql('ALTER DEFAULT PRIVILEGES FOR ROLE nfl_owner IN SCHEMA public REVOKE ALL ON TABLES FROM PUBLIC')
     connection.exec_driver_sql('ALTER DEFAULT PRIVILEGES FOR ROLE nfl_owner IN SCHEMA public REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC')

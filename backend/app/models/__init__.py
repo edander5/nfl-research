@@ -17,3 +17,7 @@ __all__ += [
     "Player", "PlayerIdentifier", "PlayerStatsBatch", "PlayerGameStatRevision",
     "PlayerGameStatsAccepted", "PlayerGameStatSelectionEvent",
 ]
+
+from app.models.availability import AvailabilitySnapshot, TeamAvailability
+
+__all__ += ["AvailabilitySnapshot", "TeamAvailability"]

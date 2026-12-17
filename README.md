@@ -35,6 +35,8 @@ For routine schedule, team and player updates, run `./scripts/update-nfl.sh` or
 `./scripts/update-nfl-player-data.sh` with optional `--production` or `--dry-run`.
 Player updates review 2024–2026 and prompt once if eligible changes remain.
 See the [runbook for writer checks, recovery and rollout](docs/routine-player-data-ingestion.md).
+The unified update also refreshes [Depth Charts & Injuries](docs/depth-charts-and-injuries.md)
+for current-season upcoming matchups.
 
 **Status:** Owner reports foundation, ingestion, read-only API and dashboard completed/merged, with 842 imported games and the prior 139-test backend suite validated. The approved [guarded manual refresh runner](docs/schedule-refresh.md) is implemented; fresh-source and new PostgreSQL runtime checks remain blocked in this agent environment. No unattended scheduler is active.
 

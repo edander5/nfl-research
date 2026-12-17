@@ -676,3 +676,16 @@ previous approval evidence, restricted writer roles and grants, source
 archives, audited corrections and both generations of recovery journals.
 Manual import and retraction retain their separate authorization contracts.
 [Operator steps](routine-player-data-ingestion.md)
+
+## Current-season depth charts and injuries
+
+The owner approved one routine refresh from the nflverse depth charts, weekly
+rosters, and injury releases for the current NFL season. Store the latest
+team snapshots together in a single PostgreSQL transaction. Use canonical team
+aliases and exact GSIS matches across sources. Project rank-one players in their
+published formation and position slot and show deeper players as possible
+replacements when appropriate. Weekly injury and practice information applies to
+the same season, stage, week, and team. A missing game designation is unknown.
+Roster designations do not establish game-day activation. Use separate source
+asset dates and show the depth chart observation time. Game Preview shows the
+snapshot for upcoming matchups. [Feature and updater](depth-charts-and-injuries.md)
