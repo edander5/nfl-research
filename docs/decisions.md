@@ -689,3 +689,13 @@ the same season, stage, week, and team. A missing game designation is unknown.
 Roster designations do not establish game-day activation. Use separate source
 asset dates and show the depth chart observation time. Game Preview shows the
 snapshot for upcoming matchups. [Feature and updater](depth-charts-and-injuries.md)
+
+### Team tabs and reported injury badges
+
+Show one team's depth chart at a time. Put QB, RB, and WR first within each
+offensive formation. Fill an unlisted starter from the same slot's first
+reported player and disclose the projection and source rank. Keep Q, D, and O
+bound to the matchup-week NFL report. Preserve the specific weekly roster code
+in the current snapshot to show IR for verified injured reserve statuses,
+including after an identical-source refresh of an older roster projection.
+[Coverage and roster evidence](depth-charts-and-injuries.md)

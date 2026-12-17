@@ -8,6 +8,7 @@ export interface PlayerAvailability {
   practice_status: string | null;
   injuries: string[];
   roster_status: string | null;
+  injured_reserve?: boolean;
 }
 
 export interface DepthPlayer extends PlayerAvailability {

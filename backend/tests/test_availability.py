@@ -69,6 +69,33 @@ def test_player_status_is_week_specific_and_backup_retains_unknown():
     assert replacement.roster_status == 'ACT'
 
 
+@pytest.mark.parametrize(('code', 'on_ir'), [
+    ('R01', True), ('R48', True), ('R04', False), ('R05', False), ('R40', False), ('', False),
+])
+def test_only_injured_reserve_roster_subtypes_set_ir(code, on_ir):
+    roster = parse_weekly(csv_bytes([
+        dict(season='2026', game_type='REG', week='15', team='AAA', gsis_id='00-9999999',
+             status='RES', status_description_abbr=code),
+        dict(season='2026', game_type='REG', week='14', team='AAA', gsis_id='00-9999999',
+             status='RES', status_description_abbr='R01'),
+    ]), 2026, 'roster')
+    _, charts = parse_depth(gzip.compress(csv_bytes([DEPTH])))
+    injuries = parse_weekly(csv_bytes([dict(INJURY, report_status='')]), 2026, 'injury')
+    data = SimpleNamespace(team_id=uuid4(), injuries=injuries['AAA'], roster=roster['AAA'], depth=charts['AAA'])
+    player = team_view(data, 'REG:15').slots[0].players[0]
+    assert player.injured_reserve is on_ir
+    assert player.designation == 'Unknown'
+    assert player.practice_status == 'Limited Participation in Practice'
+    assert player.roster_status == 'RES'
+    assert player.unavailable
+
+    data.roster = {'REG:15': {'00-9999999': 'RES'}}
+    legacy_player = team_view(data, 'REG:15').slots[0].players[0]
+    assert legacy_player.roster_status == 'RES'
+    assert legacy_player.unavailable
+    assert not legacy_player.injured_reserve
+
+
 def test_availability_http_states_without_historical_reconstruction(monkeypatch):
     now = datetime.now(timezone.utc)
     game_id = uuid4()
@@ -118,7 +145,9 @@ def test_snapshot_publish_is_atomic_and_idempotent(db_session, synthetic_game):
     db_session.flush()
 
     depth = {team.code: [dict(unit=unit) for unit in ('offense', 'defense', 'special_teams')] for team in teams}
-    roster = {team.code: {'REG:15': {'00-9999999': 'ACT'}} for team in teams}
+    legacy_roster = {team.code: {'REG:15': {'00-9999999': 'RES'}} for team in teams}
+    roster = {team.code: {'REG:15': {'00-9999999': {'status': 'RES', 'status_description_abbr': 'R01'}}}
+              for team in teams}
 
     def artifacts(depth_digest='a', injury_digest='c', injury_date=now):
         return {
@@ -130,9 +159,15 @@ def test_snapshot_publish_is_atomic_and_idempotent(db_session, synthetic_game):
             )
         }
 
+    assert publish(db_session, season, now, depth, legacy_roster, {}, artifacts())
+    db_session.expire_all()
+    accepted = db_session.get(AvailabilitySnapshot, season)
+    artifact_ids = (accepted.depth_artifact_id, accepted.roster_artifact_id, accepted.injury_artifact_id)
     assert publish(db_session, season, now, depth, roster, {}, artifacts())
     db_session.expire_all()
     accepted = db_session.get(AvailabilitySnapshot, season)
+    assert (accepted.depth_artifact_id, accepted.roster_artifact_id, accepted.injury_artifact_id) == artifact_ids
+    assert db_session.get(TeamAvailability, (season, teams[0].id)).roster == roster[teams[0].code]
     prior = (accepted.depth_artifact_id, accepted.injury_artifact_id, accepted.updated_at)
     assert not publish(db_session, season, now, depth, roster, {}, artifacts())
     with pytest.raises(ValueError, match='older_or_conflicting_injury_release'), db_session.begin_nested():

@@ -1,14 +1,17 @@
 # Depth Charts & Injuries
 
-Game Preview includes projected starters and backups in offense, defense, and
-special teams. A projected starter is the first-ranked entry for a position slot
-in the published formation. The first same-slot backup without a current
-unavailable designation can appear as a potential replacement. The backup keeps
-their own report status. Each team's summary counts unique projected starters
-across units. Injury designations, practice participation, and roster status are
-distinct. A missing designation is unknown. No historical pregame reconstruction
-or confirmed game-day activation is available. The section needs a future known
-kickoff.
+Game Preview shows offense, defense, and special teams for one team at a time.
+Offensive formations start with QB, RB, and WR. When the source omits rank one
+for a populated slot, the first listed player fills the Starter cell and their
+details give the original rank and projected status. Separate receiver slots
+retain their own players. Potential replacement markers come from the source
+rank-based availability projection.
+
+Q, D, and O come from the NFL injury report for the matchup week. IR comes from
+the weekly roster's specific `R01` or `R48` code and takes precedence in the
+badge when both feeds report a status. A blank badge means the app has no
+applicable reported designation. Practice and roster details can still appear
+on demand. The section requires a known future kickoff.
 
 ## Refresh
 
@@ -26,7 +29,9 @@ docker compose --profile scheduler run --build --rm --no-deps -T scheduler pytho
 The additive migration is `0007_player_availability`. The job uses the existing
 restricted ingest role. Each download must match GitHub's asset size and SHA-256.
 Basic schema and team checks run before all three datasets become visible in one
-transaction. Identical files leave the snapshot alone. Failed or conflicting
+transaction. Identical files leave an up-to-date projection alone. The first
+refresh of an older roster projection retains specific reserve codes, even when
+the source files are identical. Failed or conflicting
 updates retain the previous snapshot. The section shows the last accepted import
 time, the depth observation time, and separate asset times and sources.
 
@@ -48,6 +53,16 @@ filtered to matchup context and joined on exact GSIS IDs. Missing GSIS IDs can
 still display their provider-listed depth chart slot with unknown report
 status. Review upstream rights separately for future public redistribution.
 [nflverse licensing](https://github.com/nflverse#licensing)
+
+On December 17, 2026, the Week 15 injury asset gave Irvin Charles and Rashid
+Shaheed a practice status with no game designation. ESPN Fantasy showed
+Charles as Questionable. The roster asset identified Drew Lock as `RES/R01`,
+matching Seattle's announcement that he went on injured reserve. Generic
+`RES` can also cover other reserve categories.
+[NFL Week 15 injury report](https://www.nfl.com/injuries/) ·
+[ESPN Fantasy player news](https://fantasy.espn.com/football/playernews?leagueId=1529506531) ·
+[Seattle’s announcement](https://www.seahawks.com/news/seahawks-place-qb-drew-lock-on-injured-reserve) ·
+[nflverse reserve code evidence](https://github.com/nflverse/nflreadr/issues/232)
 
 ## Development verification on December 17, 2026
 

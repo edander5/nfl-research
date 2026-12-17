@@ -20,6 +20,7 @@ router = APIRouter(prefix='/api', tags=['player availability'], dependencies=[De
 Unit = Literal['offense', 'defense', 'special_teams']
 Designation = Literal['Out', 'Doubtful', 'Questionable', 'Unknown']
 UNAVAILABLE_ROSTER_CODES = {'RES', 'PUP', 'RSN', 'SUS', 'EXE', 'CUT', 'RET'}
+INJURED_RESERVE_CODES = {'R01', 'R48'}
 
 
 class Feed(BaseModel):
@@ -36,6 +37,7 @@ class PlayerAvailability(BaseModel):
     practice_status: str | None
     injuries: list[str]
     roster_status: str | None
+    injured_reserve: bool = False
 
 
 class DepthPlayer(PlayerAvailability):
@@ -77,11 +79,13 @@ class AvailabilityResponse(BaseModel):
     teams: list[AvailableTeam] = Field(default_factory=list)
 
 
-def player_status(name, report, roster_status):
+def player_status(name, report, roster_entry):
     designation = report.get('report_status')
+    roster = roster_entry if isinstance(roster_entry, dict) else {'status': roster_entry}
     return PlayerAvailability(
         name=name, designation=designation if designation in {'Out', 'Doubtful', 'Questionable'} else 'Unknown',
-        practice_status=report.get('practice_status'), roster_status=roster_status,
+        practice_status=report.get('practice_status'), roster_status=roster.get('status'),
+        injured_reserve=roster.get('status') == 'RES' and roster.get('status_description_abbr') in INJURED_RESERVE_CODES,
         injuries=list(dict.fromkeys(value for field in (
             'report_primary_injury', 'report_secondary_injury', 'practice_primary_injury', 'practice_secondary_injury',
         ) if (value := report.get(field)))),

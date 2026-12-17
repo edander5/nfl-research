@@ -160,7 +160,10 @@ def parse_weekly(data, season, kind):
         key = gsis_id(row['gsis_id'])
         if key is None:
             continue
-        item = {field: optional(row[field]) for field in injury} if kind == 'injury' else optional(row['status'])
+        if kind == 'injury':
+            item = {field: optional(row[field]) for field in injury}
+        else:
+            item = {field: optional(row.get(field, '')) for field in ('status', 'status_description_abbr')}
         add_unique(result[row['team']][f'{stage}:{week}'], key, item)
     return result
 
@@ -196,7 +199,12 @@ def publish(session, season, observed_at, depth, roster, injuries, artifacts):
         artifact_ids[field] = artifact.id
 
     if snapshot and all(getattr(snapshot, field) == key for field, key in artifact_ids.items()):
-        return False
+        # Rebuild the roster projection once from the verified asset when its
+        # stored rows predate the specific reserve codes.
+        saved_rosters = session.scalars(select(TeamAvailability.roster).where(TeamAvailability.season == season))
+        if not any(not isinstance(player, dict) for team in saved_rosters
+                   for week in team.values() for player in week.values()):
+            return False
     values = dict(season=season, depth_observed_at=observed_at, updated_at=datetime.now(timezone.utc), **artifact_ids)
     snapshot_insert = insert(AvailabilitySnapshot).values(**values)
     session.execute(snapshot_insert.on_conflict_do_update(

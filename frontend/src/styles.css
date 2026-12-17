@@ -333,11 +333,8 @@
 
 .depth-charts { margin:32px 0; }
 .depth-legend { display:flex; flex-wrap:wrap; gap:4px 14px; margin:8px 0 16px; padding:0; list-style:none; font-size:11px; color:var(--muted-foreground); }
-.depth-teams { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 20px; }
-.depth-team { display:grid; grid-row:span 5; grid-template-rows:subgrid; min-width:0; }
-.depth-team h3,.depth-unit h4 { margin:0; font-weight:650; }
-.depth-unit { min-width:0; }
-.depth-unit h4 { margin-bottom:6px; font-size:14px; }
+.depth-unit { min-width:0; margin-top:12px; }
+.depth-unit h4 { margin:0 0 6px; font-size:14px; font-weight:650; }
 .depth-table-wrap { overflow-x:auto; scrollbar-width:thin; padding:2px; }
 .depth-table { width:100%; min-width:320px; border-collapse:collapse; background:var(--card); text-align:left; font-size:12px; }
 .depth-table:has(th:nth-child(5)) { min-width:400px; }
@@ -354,13 +351,9 @@
 .depth-status { display:inline-block; font-size:10px; font-weight:700; text-align:center; min-width:16px; border-radius:3px; }
 .depth-player-details summary { display:block; cursor:pointer; }
 .depth-player-details summary::-webkit-details-marker { display:none; }
-.depth-status-out { color:var(--negative); background:var(--negative-background); }
-.depth-status-doubtful { color:var(--warning); background:var(--warning-background); }
-.depth-status-questionable { color:var(--link); background:var(--muted); }
-.depth-status-unknown { color:var(--muted-foreground); background:var(--muted); }
+.depth-status-o,.depth-status-ir { color:var(--negative); background:var(--negative-background); }
+.depth-status-d { color:var(--warning); background:var(--warning-background); }
+.depth-status-q { color:var(--link); background:var(--muted); }
+.depth-details-label { color:var(--muted-foreground); font-size:11px; text-decoration:underline; }
 .depth-replacement { color:var(--link); font-weight:700; }
 .depth-report { margin-top:3px; color:var(--muted-foreground); font-size:11px; }
-@media(max-width:760px) {
-  .depth-teams { grid-template-columns:minmax(0,1fr); gap:24px; }
-  .depth-team { grid-row:auto; grid-template-rows:none; gap:12px; }
-}
